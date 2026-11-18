@@ -107,8 +107,8 @@ judge and label model.
 ## Apply SAEarth to your own embeddings
 
 [`notebooks/apply_to_new_embeddings.ipynb`](notebooks/apply_to_new_embeddings.ipynb) runs
-both steps end to end on a sample drawn from Earth Engine. Install the extra dependencies
-first:
+both steps end to end on a sample drawn from Earth Engine, with the method, M and K set in
+one cell. Install the extra dependencies first:
 
 ```bash
 pip install -e ".[interpret]"
@@ -116,26 +116,45 @@ earthengine authenticate
 export OPENAI_API_KEY=...
 ```
 
-**Step 1.** Train an SAE on float32 `[n, d]` embeddings. The defaults reproduce the
-released models: 2,048 dimensions, K = 4, Matryoshka prefixes 128/384/896/2,048, 100,000
-steps of batch 4,096, seed 42.
+**Step 1.** Fit a decomposition on float32 `[n, d]` embeddings. The defaults reproduce
+the released models; every choice below can be changed.
+
+| Option | Default | Choices |
+|---|---|---|
+| Method | `matryoshka_batchtopk` | `matryoshka_batchtopk`, `batchtopk`, `topk`, `kmeans` |
+| M, dimensions (clusters for k-means) | 2,048 | any; the default Matryoshka prefixes need a multiple of 16 |
+| K, active dimensions per embedding (SAE) | 4 | any; k-means has one active cluster |
+| Matryoshka prefixes | M/16, 3M/16, 7M/16, M | any increasing list ending at M |
+| Training steps and batch size (SAE) | 100,000 steps of 4,096 | any |
+
+`batchtopk` keeps the `batch_size * K` largest activations of each training batch and
+encodes with a frozen threshold; `matryoshka_batchtopk` adds the nested prefixes, which
+order the dimensions from coarse to fine; `topk` keeps exactly K activations per row. With
+`kmeans`, each embedding activates its nearest cluster with the cosine to its center.
 
 ```python
-from saearth.decompose import train_sae
-sae, metrics = train_sae(train_embeddings, validation_embeddings)   # metrics: R^2 and mean L0
+from saearth.decompose import train_sae, train_kmeans, encode_sparse
+
+sae, metrics = train_sae(train_embeddings, validation_embeddings,
+                         dictionary_size=1024, k=8, architecture="topk")   # metrics: R^2 and mean L0
 sae.save("my_sae.npz")
+codes = encode_sparse(sae, embeddings)            # CSR arrays, the input of step 2
+
+centers, metrics = train_kmeans(train_embeddings, validation_embeddings, clusters=512)
+codes = encode_sparse(centers, embeddings)        # one active cluster per row
 ```
 
 or from the command line:
 
 ```bash
-python -m saearth.decompose.train --train train.npy --validation validation.npy --output runs/my_sae
+python -m saearth.decompose.train --method topk --dictionary-size 1024 --k 8 \
+    --train train.npy --validation validation.npy --output runs/my_sae
 python -m saearth.decompose.encode --model runs/my_sae/sae.npz --embeddings x.npy --output codes.npz
 ```
 
-**Step 2.** Describe dimensions from imagery. `rows.parquet` lists each location-year
-(`location_id`, `year`, `longitude`, `latitude`) in the same order as the embeddings and
-codes.
+**Step 2.** Describe dimensions from imagery, for any of the methods above.
+`rows.parquet` lists each location-year (`location_id`, `year`, `longitude`, `latitude`) in
+the same order as the embeddings and codes.
 
 ```python
 from saearth.interpret import interpret_dimensions

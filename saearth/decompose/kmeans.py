@@ -1,4 +1,4 @@
-"""k-means decomposition: each embedding is assigned to its nearest of 2,048 centers.
+"""k-means decomposition: each embedding is assigned to its nearest center (2,048 in the released models).
 
 A cluster's activation is the cosine between the embedding and the center, on the
 embeddings assigned to that cluster, and zero elsewhere (one active cluster per row).
@@ -38,3 +38,9 @@ def assign(embeddings: np.ndarray, centers: np.ndarray, chunk: int = 262_144) ->
         activation[start:start + len(block)] = (
             dots[np.arange(len(block)), nearest] / (np.linalg.norm(block, axis=1) * center_norm[nearest]))
     return labels, activation
+
+
+def kmeans_codes(embeddings: np.ndarray, centers: np.ndarray) -> dict:
+    """k-means assignment as sparse codes (CSR ``indptr``/``indices``/``values``, one active cluster per row)."""
+    labels, activation = assign(embeddings, centers)
+    return {"indptr": np.arange(len(labels) + 1, dtype=np.int64), "indices": labels.astype(np.int16), "values": activation}

@@ -7,7 +7,7 @@ each dimension from satellite imagery and is scored on held-out locations.
 The released models and interpretations can be used directly:
 
     import saearth
-    sae = saearth.load_sae("alphaearth")              # or "tessera"
+    sae = saearth.load_sae("alphaearth")              # or "tessera"; saearth.load_kmeans(...) for k-means
     codes = saearth.encode(sae, embeddings)            # [n, 2048], about 4 nonzero per row
     concepts = saearth.load_concepts("alphaearth")     # label, interpretation, test F1, ...
 """
@@ -30,10 +30,21 @@ def load_sae(name_or_path, device: str = "cpu"):
     return load(_resource(name_or_path, "sae.npz"), device)
 
 
-def encode(sae, embeddings, batch_size: int = 65_536):
-    """Dense ``[n, 2048]`` sparse codes of ``[n, d]`` embeddings (TESSERA rows scaled to unit length first)."""
+def encode(model, embeddings, batch_size: int = 65_536):
+    """Dense ``[n, M]`` sparse codes of ``[n, d]`` embeddings (TESSERA rows scaled to unit length first).
+
+    ``model`` is an SAE from ``load_sae`` or k-means centers from ``load_kmeans`` (one active cluster per row,
+    activation = cosine to its center).
+    """
+    import numpy as np
+    if isinstance(model, np.ndarray):
+        from .decompose.kmeans import assign
+        labels, activation = assign(embeddings, model)
+        codes = np.zeros((len(labels), len(model)), dtype=np.float32)
+        codes[np.arange(len(labels)), labels] = activation
+        return codes
     from .decompose.sae import encode as run
-    return run(sae, embeddings, batch_size)
+    return run(model, embeddings, batch_size)
 
 
 def unit_length(embeddings):

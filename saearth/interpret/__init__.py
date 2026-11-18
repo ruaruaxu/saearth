@@ -6,4 +6,10 @@ validation fidelity score; the final description is scored once on held-out loca
 and given a short label.
 """
 
-from .interpret import interpret_dimensions
+
+def __getattr__(name):
+    # Imported on first use, so ``python -m saearth.interpret.interpret`` runs without a runpy warning.
+    if name == "interpret_dimensions":
+        from .interpret import interpret_dimensions
+        return interpret_dimensions
+    raise AttributeError(name)

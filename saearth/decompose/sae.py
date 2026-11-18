@@ -1,9 +1,13 @@
-"""Matryoshka BatchTopK sparse autoencoder.
+"""Sparse autoencoders: Matryoshka BatchTopK (the released models), BatchTopK and TopK.
 
-Training keeps the ``batch_size * k`` largest activations across the whole batch
-(BatchTopK) and averages the reconstruction loss over nested dictionary prefixes
-(Matryoshka). Inference uses a single frozen activation threshold, so the code of
-an embedding does not depend on the other embeddings in its batch.
+- ``batchtopk``: training keeps the ``batch_size * k`` largest activations across the
+  whole batch. Inference uses a single frozen activation threshold, so the code of an
+  embedding does not depend on the other embeddings in its batch.
+- ``matryoshka_batchtopk``: BatchTopK whose reconstruction loss is averaged over nested
+  dictionary prefixes (by default M/16, 3M/16, 7M/16 and M), which orders the dimensions
+  from coarse to fine.
+- ``topk``: every row keeps exactly its own ``k`` largest activations, in training and
+  at inference.
 """
 
 from __future__ import annotations
@@ -18,6 +22,17 @@ from torch import Tensor, nn
 from torch.nn import functional as F
 
 
+ARCHITECTURES = ("matryoshka_batchtopk", "batchtopk", "topk")
+
+
+def default_prefixes(dictionary_size: int, architecture: str) -> list[int]:
+    if architecture != "matryoshka_batchtopk":
+        return [dictionary_size]
+    if dictionary_size % 16:
+        raise ValueError("The default Matryoshka prefixes need a dictionary size divisible by 16.")
+    return [dictionary_size * n // 16 for n in (1, 3, 7, 16)]
+
+
 @dataclass(frozen=True)
 class StepResult:
     loss: Tensor
@@ -26,13 +41,14 @@ class StepResult:
     codes: Tensor
 
 
-class MatryoshkaBatchTopKSAE(nn.Module):
+class SparseAutoencoder(nn.Module):
     def __init__(
         self,
         input_dim: int,
         dictionary_size: int,
         k: int,
-        prefixes: Sequence[int],
+        architecture: str = "matryoshka_batchtopk",
+        prefixes: Sequence[int] | None = None,
         *,
         auxiliary_coefficient: float = 1.0 / 32.0,
         dead_token_threshold: int = 10_000_000,
@@ -40,9 +56,14 @@ class MatryoshkaBatchTopKSAE(nn.Module):
         threshold_start_step: int = 1_000,
     ) -> None:
         super().__init__()
-        prefixes = tuple(int(p) for p in prefixes)
+        if architecture not in ARCHITECTURES:
+            raise ValueError(f"architecture must be one of {ARCHITECTURES}")
+        prefixes = tuple(int(p) for p in (prefixes or default_prefixes(dictionary_size, architecture)))
         if prefixes[-1] != dictionary_size or tuple(sorted(set(prefixes))) != prefixes:
             raise ValueError("Prefixes must increase strictly and end at dictionary_size.")
+        if architecture != "matryoshka_batchtopk" and len(prefixes) > 1:
+            raise ValueError("Only matryoshka_batchtopk uses nested prefixes.")
+        self.architecture = architecture
         self.input_dim = int(input_dim)
         self.dictionary_size = int(dictionary_size)
         self.k = int(k)
@@ -68,7 +89,9 @@ class MatryoshkaBatchTopKSAE(nn.Module):
         return F.relu((inputs - self.b_dec) @ self.W_enc + self.b_enc)
 
     def encode(self, inputs: Tensor) -> Tensor:
-        """Sparse code of each row (inference): activations above the frozen threshold."""
+        """Sparse code of each row (inference): activations above the frozen threshold, or the row's top k for TopK."""
+        if self.architecture == "topk":
+            return self.batch_topk(self.preactivations(inputs))
         if float(self.threshold.item()) < 0:
             raise RuntimeError("The inference threshold has not been calibrated.")
         post_relu = self.preactivations(inputs)
@@ -81,6 +104,9 @@ class MatryoshkaBatchTopKSAE(nn.Module):
     # ----- training -----
 
     def batch_topk(self, post_relu: Tensor) -> Tensor:
+        if self.architecture == "topk":
+            values, indices = post_relu.topk(self.k, dim=-1, sorted=False)
+            return torch.zeros_like(post_relu).scatter_(-1, indices, values)
         keep = int(post_relu.shape[0]) * self.k
         values, indices = post_relu.flatten().topk(keep, sorted=False)
         return torch.zeros_like(post_relu.flatten()).scatter_(0, indices, values).reshape_as(post_relu)
@@ -154,14 +180,18 @@ class MatryoshkaBatchTopKSAE(nn.Module):
             threshold=self.threshold.cpu().numpy(),
             k=np.int64(self.k),
             prefixes=np.asarray(self.prefixes, dtype=np.int64),
+            architecture=np.str_(self.architecture),
         )
 
 
-def load_sae(path: str | Path, device: str = "cpu") -> MatryoshkaBatchTopKSAE:
-    """Load a released SAE (``models/<embedding>/sae.npz``) for inference."""
+def load_sae(path: str | Path, device: str = "cpu") -> SparseAutoencoder:
+    """Load an SAE saved with ``save`` (the released models are Matryoshka BatchTopK) for inference."""
     arrays = np.load(path)
     dictionary_size, input_dim = arrays["W_dec"].shape
-    model = MatryoshkaBatchTopKSAE(input_dim, dictionary_size, int(arrays["k"]), arrays["prefixes"].tolist())
+    prefixes = arrays["prefixes"].tolist()
+    architecture = (str(arrays["architecture"]) if "architecture" in arrays.files
+                    else "matryoshka_batchtopk" if len(prefixes) > 1 else "batchtopk")
+    model = SparseAutoencoder(input_dim, dictionary_size, int(arrays["k"]), architecture, prefixes)
     with torch.no_grad():
         for name in ("W_enc", "W_dec", "b_enc", "b_dec", "threshold"):
             getattr(model, name).copy_(torch.from_numpy(arrays[name]))
@@ -169,7 +199,7 @@ def load_sae(path: str | Path, device: str = "cpu") -> MatryoshkaBatchTopKSAE:
 
 
 @torch.no_grad()
-def encode(model: MatryoshkaBatchTopKSAE, embeddings: np.ndarray, batch_size: int = 65_536) -> np.ndarray:
+def encode(model: SparseAutoencoder, embeddings: np.ndarray, batch_size: int = 65_536) -> np.ndarray:
     """Dense ``[n, dictionary_size]`` float32 sparse codes of ``[n, input_dim]`` embeddings."""
     device = next(model.parameters()).device
     out = []

@@ -1,11 +1,12 @@
-"""Encode embeddings into sparse representations with a released model.
+"""Encode embeddings into sparse codes with an SAE (``sae.npz``) or k-means model (``kmeans.npz``).
 
     python -m saearth.decompose.encode --model models/alphaearth/sae.npz --embeddings x.npy --output codes.npz
-    python -m saearth.decompose.encode --model models/alphaearth/kmeans.npz --embeddings x.npy --output clusters.npz
+    python -m saearth.decompose.encode --model models/alphaearth/kmeans.npz --embeddings x.npy --output codes.npz
 
-SAE output: CSR arrays ``indptr``, ``indices`` (active dimensions) and ``values``
+Output: CSR arrays ``indptr``, ``indices`` (active dimensions) and ``values``
 (activations); row ``i`` has its active dimensions in ``indices[indptr[i]:indptr[i+1]]``.
-k-means output: ``labels`` (nearest center) and ``activation`` (cosine to that center).
+For k-means each row has one active cluster, whose activation is the cosine to its
+center. Step 2 (``saearth.interpret``) reads either.
 """
 
 import argparse
@@ -13,11 +14,14 @@ from pathlib import Path
 
 import numpy as np
 
-from .kmeans import assign, load_kmeans
+from .kmeans import kmeans_codes, load_kmeans
 from .sae import encode, load_sae
 
 
 def encode_sparse(model, embeddings: np.ndarray, chunk: int = 262_144) -> dict:
+    """Sparse codes of an SAE, or of k-means when ``model`` is its array of centers."""
+    if isinstance(model, np.ndarray):
+        return kmeans_codes(embeddings, model)
     indptr, indices, values = [np.zeros(1, dtype=np.int64)], [], []
     for start in range(0, len(embeddings), chunk):
         codes = encode(model, embeddings[start:start + chunk])
@@ -36,11 +40,8 @@ def main():
     p.add_argument("--device", default="cpu")
     a = p.parse_args()
     embeddings = np.load(a.embeddings).astype(np.float32)
-    if a.model.name.startswith("kmeans"):
-        labels, activation = assign(embeddings, load_kmeans(a.model))
-        np.savez(a.output, labels=labels, activation=activation)
-    else:
-        np.savez(a.output, **encode_sparse(load_sae(a.model, a.device), embeddings))
+    model = load_kmeans(a.model) if "centers" in np.load(a.model).files else load_sae(a.model, a.device)
+    np.savez(a.output, **encode_sparse(model, embeddings))
 
 
 if __name__ == "__main__":
