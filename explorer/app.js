@@ -1,0 +1,425 @@
+'use strict';
+// SAEarth concept explorer: a static single-page site. Routes (hash): #<embedding> browse, #<embedding>/<dimension>
+// concept page, #<embedding>/map semantic map, #<embedding>/themes theme maps. Data comes from data/ (relative paths),
+// written by scripts/release/build_explorer_data.py.
+
+// One color per joint theme (identity colors with a legend): the paper's blue and red for water and settlements,
+// colorblind-safe Okabe-Ito hues for the rest.
+const THEME_COLORS = {
+  'Arid drylands': '#E69F00',
+  'Agricultural fields': '#CC79A7',
+  'Forests and clearings': '#009E73',
+  'Mountain terrain': '#8C6D31',
+  'Roads and waterways': '#000000',
+  'Snow and ice': '#56B4E9',
+  'Water and shorelines': '#2B6CB0',
+  'Built-up settlements': '#C8423B',
+};
+const LEVELS = { 1: '0–127', 2: '128–383', 3: '384–895', 4: '896–2,047' };
+const PAGE = 120;
+const app = document.getElementById('app');
+const tooltip = document.getElementById('tooltip');
+const number = new Intl.NumberFormat('en-US');
+const cache = new Map();
+const state = { q: '', theme: 'all', level: 'all', faithful: false, sort: 'f1', layout: 'grid', shown: PAGE };
+const mapState = { q: '', theme: null };
+const scrollMemory = {};
+let site = null;
+let lastRoute = null;
+
+function esc(value) {
+  return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function f1(value) { return value.toFixed(3); }
+function pct(fraction) {
+  const p = fraction * 100;
+  if (p === 0) return '0%';
+  if (p >= 10) return `${p.toFixed(0)}%`;
+  if (p >= 1) return `${p.toFixed(1)}%`;
+  if (p >= 0.1) return `${p.toFixed(2)}%`;
+  return `${p.toPrecision(2)}%`;
+}
+function dot(theme) { return `<i class="dot" style="background:${THEME_COLORS[theme]}"></i>`; }
+function embedding(id) { return site.embeddings.find(e => e.id === id); }
+function other(id) { return site.embeddings.find(e => e.id !== id); }
+
+async function getJSON(path) {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  return response.json();
+}
+function load(id) {
+  if (!cache.has(id)) {
+    cache.set(id, getJSON(embedding(id).data).then(d => {
+      for (const c of d.concepts) c.text = `${c.label} ${c.interpretation}`.toLowerCase();
+      return { concepts: d.concepts, byDim: new Map(d.concepts.map(c => [c.dimension, c])) };
+    }));
+  }
+  return cache.get(id);
+}
+
+function route() {
+  const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  const ids = site.embeddings.map(e => e.id);
+  const known = ids.includes(parts[0]);
+  const emb = known ? parts[0] : ids[0];
+  const head = (known ? parts[1] : parts[0]) || '';
+  const view = head === 'map' ? 'map' : head === 'themes' ? 'themes' : /^\d+$/.test(head) ? 'concept' : 'browse';
+  return { emb, view, dim: view === 'concept' ? Number(head) : null };
+}
+
+function renderHeader(r) {
+  document.getElementById('embedding-switch').innerHTML = site.embeddings.map(e =>
+    `<button type="button" data-emb="${e.id}" aria-pressed="${e.id === r.emb}">${esc(e.name)}</button>`).join('');
+  const views = [['browse', 'Concepts', ''], ['map', 'Semantic map', '/map'], ['themes', 'Theme maps', '/themes']];
+  document.getElementById('view-nav').innerHTML = views.map(([view, name, suffix]) => {
+    const current = r.view === view || (view === 'browse' && r.view === 'concept');
+    return `<a href="#${r.emb}${suffix}"${current ? ' aria-current="page"' : ''}>${name}</a>`;
+  }).join('');
+}
+
+function stats(list) {
+  const values = list.map(c => c.test_f1).sort((a, b) => a - b);
+  const n = values.length;
+  const median = n % 2 ? values[(n - 1) / 2] : (values[n / 2 - 1] + values[n / 2]) / 2;
+  return { n, median, faithful: list.filter(c => c.faithful).length / n };
+}
+
+function matches(c, query) {
+  const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 1 && /^\d+$/.test(tokens[0]) && c.dimension === Number(tokens[0])) return true;
+  return tokens.every(t => c.text.includes(t));
+}
+
+function filtered(data) {
+  const list = data.concepts.filter(c =>
+    (state.theme === 'all' || c.theme === state.theme) &&
+    (state.level === 'all' || c.level === Number(state.level)) &&
+    (!state.faithful || c.faithful) && matches(c, state.q));
+  const sorters = {
+    f1: (a, b) => b.test_f1 - a.test_f1 || a.dimension - b.dimension,
+    share: (a, b) => b.activation_share - a.activation_share || a.dimension - b.dimension,
+    dimension: (a, b) => a.dimension - b.dimension,
+  };
+  return list.sort(sorters[state.sort]);
+}
+
+// Browse
+
+function renderBrowse(emb, data) {
+  const e = embedding(emb);
+  const s = stats(data.concepts);
+  const option = (value, text, selected) => `<option value="${esc(value)}"${selected ? ' selected' : ''}>${esc(text)}</option>`;
+  app.innerHTML = `
+  <div class="browse">
+    <aside class="sidebar">
+      <div class="intro">
+        <h1>${esc(e.name)} concepts</h1>
+        <p>Each concept is one dimension of a sparse autoencoder trained on the ${esc(e.name)} embedding. An LLM agent
+        described it from Sentinel-2 images, and the description was scored on held-out locations (test F1).</p>
+      </div>
+      <div class="stats">
+        <div class="stat"><strong>${number.format(s.n)}</strong><span>concepts</span></div>
+        <div class="stat"><strong>${f1(s.median)}</strong><span>median test F1</span></div>
+        <div class="stat"><strong>${(s.faithful * 100).toFixed(1)}%</strong><span>faithful (test F1 ≥ ${site.faithful_f1})</span></div>
+      </div>
+      <div class="filters">
+        <label>Search<input type="search" id="q" placeholder="Words or a dimension number" autocomplete="off"></label>
+        <label>Theme<select id="theme">${option('all', 'All themes', state.theme === 'all')}${site.themes.map(t =>
+          option(t.name, t.name, state.theme === t.name)).join('')}</select></label>
+        <label>Matryoshka level<select id="level">${option('all', 'All levels', state.level === 'all')}${[1, 2, 3, 4].map(l =>
+          option(String(l), `Level ${l} (dimensions ${LEVELS[l]})`, state.level === String(l))).join('')}</select></label>
+        <label class="check"><input type="checkbox" id="faithful"${state.faithful ? ' checked' : ''}> Faithful only (test F1 ≥ ${site.faithful_f1})</label>
+        <label>Sort by<select id="sort">${option('f1', 'Test F1, highest first', state.sort === 'f1')}${option('share',
+          'Activation share, highest first', state.sort === 'share')}${option('dimension', 'Dimension', state.sort === 'dimension')}</select></label>
+      </div>
+    </aside>
+    <section aria-label="Concepts">
+      <div class="result-bar">
+        <p id="count" role="status"></p>
+        <div class="layout-toggle" role="group" aria-label="Layout">
+          <button type="button" data-layout="grid" aria-pressed="${state.layout === 'grid'}">Grid</button>
+          <button type="button" data-layout="list" aria-pressed="${state.layout === 'list'}">List</button>
+        </div>
+      </div>
+      <div id="results"></div>
+    </section>
+  </div>`;
+  const q = document.getElementById('q');
+  q.value = state.q;
+  const update = () => { state.shown = PAGE; renderResults(emb, data); };
+  q.addEventListener('input', () => { state.q = q.value; update(); });
+  for (const id of ['theme', 'level', 'sort']) {
+    document.getElementById(id).addEventListener('change', ev => { state[id] = ev.target.value; update(); });
+  }
+  document.getElementById('faithful').addEventListener('change', ev => { state.faithful = ev.target.checked; update(); });
+  app.querySelector('.layout-toggle').addEventListener('click', ev => {
+    const button = ev.target.closest('button[data-layout]');
+    if (!button) return;
+    state.layout = button.dataset.layout;
+    for (const b of app.querySelectorAll('.layout-toggle button')) b.setAttribute('aria-pressed', String(b === button));
+    renderResults(emb, data);
+  });
+  renderResults(emb, data);
+}
+
+function renderResults(emb, data) {
+  const list = filtered(data);
+  const shown = list.slice(0, state.shown);
+  document.getElementById('count').textContent =
+    `Showing ${number.format(shown.length)} of ${number.format(list.length)} concepts` +
+    (list.length < data.concepts.length ? ` (${number.format(data.concepts.length)} in total)` : '');
+  const thumb = c => c.examples.length ? `<img src="${c.examples[0].src}" alt="" loading="lazy" width="128" height="128">` : '<img alt="">';
+  const items = state.layout === 'grid'
+    ? `<div class="grid">${shown.map(c => `
+        <a class="card" href="#${emb}/${c.dimension}">${thumb(c)}
+          <div class="body"><span class="label">${esc(c.label)}</span>
+            <span class="meta"><span>Dimension ${c.dimension}</span><span>L${c.level}</span><span>Test F1 ${f1(c.test_f1)}</span></span>
+            <span class="meta"><span>${dot(c.theme)}${esc(c.theme)}</span></span></div></a>`).join('')}</div>`
+    : `<div class="list">${shown.map(c => `
+        <a class="row" href="#${emb}/${c.dimension}">${thumb(c)}
+          <span><span class="label">${esc(c.label)}</span><span class="meta"><span>Dimension ${c.dimension}</span><span>L${c.level}</span>
+            <span>${dot(c.theme)}${esc(c.theme)}</span></span></span>
+          <span class="numbers">Test F1 ${f1(c.test_f1)}<br>Share ${pct(c.activation_share)}</span></a>`).join('')}</div>`;
+  const more = list.length > shown.length ? `<button type="button" class="button more" id="more">Show more</button>` : '';
+  const empty = list.length ? '' : '<p class="empty">No concepts match these filters.</p>';
+  const results = document.getElementById('results');
+  results.innerHTML = items + more + empty;
+  if (more) {
+    document.getElementById('more').addEventListener('click', () => { state.shown += PAGE; renderResults(emb, data); });
+  }
+}
+
+// Concept page
+
+function ramp(max) {
+  const stops = site.map_colors.map((c, i) => `${c} ${(100 * i) / (site.map_colors.length - 1)}%`).join(', ');
+  // Square-root scale: half way along the bar is a quarter of the maximum.
+  return `<div class="ramp"><div class="bar" style="background:linear-gradient(to right, ${stops})"></div>
+    <div class="ticks"><span style="left:0">0%</span><span style="left:50%">${pct(max / 4)}</span><span style="left:100%">${pct(max)}</span></div></div>`;
+}
+
+function snippet(emb, c) {
+  const e = embedding(emb);
+  const read = emb === 'tessera'
+    ? `x = unit_length(np.load("my_tessera_embeddings.npy"))  # [n, ${e.input_dim}], scaled to unit length`
+    : `x = np.load("my_alphaearth_embeddings.npy")  # [n, ${e.input_dim}] float32`;
+  const imports = emb === 'tessera' ? 'load_sae, encode, unit_length' : 'load_sae, encode';
+  return [
+    'import numpy as np',
+    `from step1_decompose import ${imports}`,
+    '',
+    `sae = load_sae("models/${emb}/sae.npz")`,
+    read,
+    'codes = encode(sae, x)  # [n, 2048], about 4 nonzero per row',
+    `activation = codes[:, ${c.dimension}]  # ${c.label}`,
+  ].join('\n');
+}
+
+function linkList(emb, ids, byDim) {
+  return `<div class="links">${ids.map(d => byDim.get(d)).map(c => `
+    <a href="#${emb}/${c.dimension}"><span class="name">${dot(c.theme)}${esc(c.label)}</span>
+      <span class="num">Dimension ${c.dimension}, test F1 ${f1(c.test_f1)}</span></a>`).join('')}</div>`;
+}
+
+function renderConcept(emb, data, dim) {
+  const e = embedding(emb);
+  const o = other(emb);
+  const c = data.byDim.get(dim);
+  if (!c) {
+    app.innerHTML = `<p class="empty">Dimension ${dim} is not one of the interpreted ${esc(e.name)} concepts.
+      <a href="#${emb}">All ${esc(e.name)} concepts</a></p>`;
+    return;
+  }
+  document.title = `${c.label} (${e.name} dimension ${c.dimension}), SAEarth concept explorer`;
+  const position = data.concepts.indexOf(c);
+  const previous = data.concepts[position - 1];
+  const next = data.concepts[position + 1];
+  const n = c.examples.length;
+  app.innerHTML = `
+  <article class="concept">
+    <div class="crumbs"><a href="#${emb}">All ${esc(e.name)} concepts</a><span>${esc(e.name)} dimension ${c.dimension}</span></div>
+    <h1>${esc(c.label)}</h1>
+    <dl class="facts">
+      <div><dt>Dimension</dt><dd>${c.dimension}</dd></div>
+      <div><dt>Matryoshka level</dt><dd>L${c.level} (${LEVELS[c.level]})</dd></div>
+      <div><dt>Theme</dt><dd>${dot(c.theme)}${esc(c.theme)}</dd></div>
+      <div><dt>Test F1</dt><dd>${f1(c.test_f1)}</dd></div>
+      <div><dt>Faithful (test F1 ≥ ${site.faithful_f1})</dt><dd>${c.faithful ? '<span class="badge">Yes</span>' : 'No'}</dd></div>
+      <div><dt>Activation share</dt><dd>${pct(c.activation_share)}</dd></div>
+    </dl>
+    <p class="interpretation">${esc(c.interpretation)}</p>
+
+    <h2>Strongest activations</h2>
+    <div class="examples">${c.examples.map((x, i) => `
+      <figure><img src="${x.src}" alt="Example ${i + 1}, ${x.year}" width="128" height="128"><figcaption>${x.year}</figcaption></figure>`).join('')}</div>
+    <p class="note">Annual Sentinel-2 RGB composites, ${site.image_km} km across, of the ${n === 1 ? 'location-year' : `${n} location-years`}
+      where this dimension is most active, one per location.</p>
+
+    <h2>Where it activates</h2>
+    <div class="map"><img src="${c.map.src}" alt="World map of where ${esc(c.label)} is active" loading="lazy"></div>
+    <div class="legend"><span>Share of location-years where it is active</span>${ramp(c.map.max)}</div>
+    <p class="note">${site.concept_map.grid_degrees}° cells with at least ${site.concept_map.min_locations} locations; blank cells have no activation or too few locations.</p>
+
+    <div class="two">
+      <section><h2>Similar ${esc(e.name)} concepts</h2>${linkList(emb, c.similar, data.byDim)}</section>
+      <section><h2>Closest ${esc(o.name)} concepts</h2><div id="cross"><p class="note">Loading</p></div></section>
+    </div>
+    <p class="note">Similarity of the written descriptions.</p>
+
+    <h2>Use it in code</h2>
+    <pre class="code"><button type="button" class="button copy">Copy</button><code>${esc(snippet(emb, c))}</code></pre>
+    <p class="note">Uses <code>step1_decompose</code> and the released model from the
+      <a href="https://github.com/ruaruaxu/saearth">SAEarth repository</a>.</p>
+
+    <nav class="pager" aria-label="Neighboring dimensions">
+      <span>${previous ? `<a href="#${emb}/${previous.dimension}">Previous: dimension ${previous.dimension}</a>` : ''}</span>
+      <span>${next ? `<a href="#${emb}/${next.dimension}">Next: dimension ${next.dimension}</a>` : ''}</span>
+    </nav>
+  </article>`;
+  const copy = app.querySelector('.copy');
+  copy.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(app.querySelector('pre.code code').textContent);
+    copy.textContent = 'Copied';
+    setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
+  });
+  load(o.id).then(od => {
+    const target = document.getElementById('cross');
+    if (target) target.innerHTML = linkList(o.id, c.similar_other, od.byDim);
+  });
+}
+
+// Semantic map
+
+function renderMap(emb, data) {
+  const e = embedding(emb);
+  const W = 1000, H = 720, P = 16;
+  app.innerHTML = `
+  <div class="view-head">
+    <div><h1>Semantic map of ${esc(e.name)} concepts</h1>
+      <p>Concepts with similar descriptions sit close together. Colors mark the themes; select a theme to highlight it,
+      and select a point to open the concept.</p></div>
+    <input type="search" class="map-search" id="map-q" placeholder="Highlight by words" autocomplete="off">
+  </div>
+  <div class="theme-legend" role="group" aria-label="Themes">${site.themes.map(t =>
+    `<button type="button" data-theme="${esc(t.name)}" aria-pressed="${mapState.theme === t.name}">${dot(t.name)}${esc(t.name)}</button>`).join('')}</div>
+  <svg class="scatter" viewBox="0 0 ${W} ${H}" role="img" aria-label="Semantic map of ${esc(e.name)} concepts">
+    <rect width="${W}" height="${H}" fill="#FFFFFF"></rect>
+    ${data.concepts.map(c => `<circle data-dim="${c.dimension}" cx="${(P + c.x * (W - 2 * P)).toFixed(1)}" cy="${(P + (1 - c.y) * (H - 2 * P)).toFixed(1)}" r="5" fill="${THEME_COLORS[c.theme]}"></circle>`).join('')}
+  </svg>`;
+  const svg = app.querySelector('svg');
+  const circles = [...svg.querySelectorAll('circle')];
+  const highlight = () => {
+    const active = mapState.theme || mapState.q.trim();
+    for (const circle of circles) {
+      const c = data.byDim.get(Number(circle.dataset.dim));
+      const hit = (!mapState.theme || c.theme === mapState.theme) && (!mapState.q.trim() || matches(c, mapState.q));
+      circle.classList.toggle('dim', Boolean(active) && !hit);
+      circle.classList.toggle('hit', Boolean(mapState.q.trim()) && hit);
+    }
+  };
+  const q = document.getElementById('map-q');
+  q.value = mapState.q;
+  q.addEventListener('input', () => { mapState.q = q.value; highlight(); });
+  app.querySelector('.theme-legend').addEventListener('click', ev => {
+    const button = ev.target.closest('button[data-theme]');
+    if (!button) return;
+    mapState.theme = mapState.theme === button.dataset.theme ? null : button.dataset.theme;
+    for (const b of app.querySelectorAll('.theme-legend button')) b.setAttribute('aria-pressed', String(b.dataset.theme === mapState.theme));
+    highlight();
+  });
+  svg.addEventListener('pointermove', ev => {
+    const circle = ev.target.closest('circle');
+    if (!circle) { hideTooltip(); return; }
+    const c = data.byDim.get(Number(circle.dataset.dim));
+    tooltip.innerHTML = `<strong>${esc(c.label)}</strong><br>Dimension ${c.dimension}, test F1 ${f1(c.test_f1)}<br>${dot(c.theme)}${esc(c.theme)}`;
+    tooltip.hidden = false;
+    const x = Math.min(ev.clientX + 14, window.innerWidth - tooltip.offsetWidth - 8);
+    const y = Math.min(ev.clientY + 14, window.innerHeight - tooltip.offsetHeight - 8);
+    tooltip.style.left = `${x}px`;
+    tooltip.style.top = `${y}px`;
+  });
+  svg.addEventListener('pointerleave', hideTooltip);
+  svg.addEventListener('click', ev => {
+    const circle = ev.target.closest('circle');
+    if (circle) location.hash = `#${emb}/${circle.dataset.dim}`;
+  });
+  highlight();
+}
+
+function hideTooltip() { tooltip.hidden = true; }
+
+// Theme maps
+
+function renderThemes(emb, data) {
+  const e = embedding(emb);
+  app.innerHTML = `
+  <div class="view-head">
+    <div><h1>Theme maps for ${esc(e.name)}</h1>
+      <p>Every concept belongs to one of eight themes shared by AlphaEarth and TESSERA. Each map shows the theme's share of
+      the activation of all interpreted concepts in each ${site.concept_map.grid_degrees}° cell with at least
+      ${number.format(site.theme_map.min_location_years)} location-years.</p></div>
+    <div class="legend"><span>Share of the cell</span>${ramp(site.theme_map.max[emb])}</div>
+  </div>
+  <div class="themes">${site.themes.map(t => {
+    const s = t.summary[emb];
+    return `<section class="theme-card">
+      <h3>${dot(t.name)}${esc(t.name)}</h3>
+      <p class="meta"><span>${number.format(s.concepts)} concepts</span><span>${number.format(s.faithful)} faithful</span>
+        <span>${pct(s.activation_share)} of all activation</span></p>
+      <img src="${t.maps[emb].src}" alt="World map of the ${esc(t.name)} theme" loading="lazy">
+      <p class="note"><button type="button" class="button" data-theme="${esc(t.name)}">Browse these concepts</button></p>
+    </section>`;
+  }).join('')}</div>`;
+  app.querySelector('.themes').addEventListener('click', ev => {
+    const button = ev.target.closest('button[data-theme]');
+    if (!button) return;
+    Object.assign(state, { theme: button.dataset.theme, q: '', level: 'all', faithful: false, shown: PAGE });
+    scrollMemory[emb] = 0;
+    location.hash = `#${emb}`;
+  });
+}
+
+// Router
+
+async function render() {
+  const hash = location.hash;
+  const r = route();
+  if (lastRoute && lastRoute.view === 'browse') scrollMemory[lastRoute.emb] = window.scrollY;
+  lastRoute = r;
+  renderHeader(r);
+  hideTooltip();
+  document.title = 'SAEarth concept explorer';
+  try {
+    const data = await load(r.emb);
+    if (location.hash !== hash) return;
+    if (r.view === 'concept') renderConcept(r.emb, data, r.dim);
+    else if (r.view === 'map') renderMap(r.emb, data);
+    else if (r.view === 'themes') renderThemes(r.emb, data);
+    else renderBrowse(r.emb, data);
+    window.scrollTo(0, r.view === 'browse' ? scrollMemory[r.emb] || 0 : 0);
+  } catch (error) {
+    app.innerHTML = `<p class="empty">The concept data could not be loaded (${esc(error.message)}).</p>`;
+  }
+}
+
+document.getElementById('embedding-switch').addEventListener('click', ev => {
+  const button = ev.target.closest('button[data-emb]');
+  if (!button) return;
+  const r = route();
+  const suffix = r.view === 'map' ? '/map' : r.view === 'themes' ? '/themes' : '';
+  state.shown = PAGE;
+  scrollMemory[button.dataset.emb] = 0;
+  location.hash = `#${button.dataset.emb}${suffix}`;
+});
+
+getJSON('data/site.json').then(s => {
+  site = s;
+  const [first, last] = site.imagery_years;
+  document.getElementById('imagery-credit').textContent =
+    `Contains modified Copernicus Sentinel data ${first === last ? first : `${first}–${last}`}.`;
+  window.addEventListener('hashchange', render);
+  render();
+}).catch(error => {
+  app.innerHTML = `<p class="empty">The site data could not be loaded (${esc(error.message)}).</p>`;
+});

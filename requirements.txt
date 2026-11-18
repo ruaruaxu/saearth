@@ -1,0 +1,13 @@
+# Step 1: decompose
+numpy
+pandas
+pyarrow
+torch
+scikit-learn
+# Step 2: interpret
+scipy
+earthengine-api
+rasterio
+pillow
+matplotlib
+requests
