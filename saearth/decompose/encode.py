@@ -1,7 +1,7 @@
 """Encode embeddings into sparse representations with a released model.
 
-    python -m step1_decompose.encode --model models/alphaearth/sae.npz --embeddings x.npy --output codes.npz
-    python -m step1_decompose.encode --model models/alphaearth/kmeans.npz --embeddings x.npy --output clusters.npz
+    python -m saearth.decompose.encode --model models/alphaearth/sae.npz --embeddings x.npy --output codes.npz
+    python -m saearth.decompose.encode --model models/alphaearth/kmeans.npz --embeddings x.npy --output clusters.npz
 
 SAE output: CSR arrays ``indptr``, ``indices`` (active dimensions) and ``values``
 (activations); row ``i`` has its active dimensions in ``indices[indptr[i]:indptr[i+1]]``.

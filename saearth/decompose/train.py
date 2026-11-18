@@ -4,7 +4,7 @@ Defaults reproduce the released models: dictionary size M = 2,048, K = 4 active
 dimensions per embedding on average, Matryoshka prefixes M/16, 3M/16, 7M/16 and M,
 learning rate 16 / (125 sqrt(M)), batch 4,096, Adam, 100,000 steps, seed 42.
 
-    python -m step1_decompose.train_sae --train train.npy --validation validation.npy --output runs/my_sae
+    python -m saearth.decompose.train --train train.npy --validation validation.npy --output runs/my_sae
 
 ``train.npy`` and ``validation.npy`` hold float32 ``[n, d]`` embeddings (TESSERA rows
 scaled to unit length, see ``embeddings.py``). Writes ``sae.npz`` and ``metrics.json``.
@@ -60,34 +60,25 @@ def evaluate(model: MatryoshkaBatchTopKSAE, values: torch.Tensor, batch_size: in
     return {"r2": 1.0 - sse / sst, "l0": active / len(values)}
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--train", type=Path, required=True)
-    p.add_argument("--validation", type=Path, required=True)
-    p.add_argument("--output", type=Path, required=True)
-    p.add_argument("--dictionary-size", type=int, default=2048)
-    p.add_argument("--k", type=int, default=4)
-    p.add_argument("--steps", type=int, default=100_000)
-    p.add_argument("--batch-size", type=int, default=4096)
-    p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
-    a = p.parse_args()
-
+def train_sae(train: np.ndarray, validation: np.ndarray, dictionary_size: int = 2048, k: int = 4,
+              steps: int = 100_000, batch_size: int = 4096, device: str | None = None):
+    """Train a Matryoshka BatchTopK SAE; returns the model and its validation R^2 and mean L0."""
     torch.manual_seed(SEED)
     torch.cuda.manual_seed_all(SEED)
     torch.use_deterministic_algorithms(True)
-    device = torch.device(a.device)
-    train = torch.from_numpy(np.load(a.train).astype(np.float32)).to(device)
-    validation = torch.from_numpy(np.load(a.validation).astype(np.float32)).to(device)
-    m = a.dictionary_size
+    device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
+    train = torch.from_numpy(np.asarray(train, dtype=np.float32)).to(device)
+    validation = torch.from_numpy(np.asarray(validation, dtype=np.float32)).to(device)
+    m = dictionary_size
     if m % 16:
         raise ValueError("The dictionary size must be divisible by 16 for the Matryoshka prefixes.")
     prefixes = [m * n // 16 for n in (1, 3, 7, 16)]
-    model = MatryoshkaBatchTopKSAE(train.shape[1], m, a.k, prefixes).to(device)
+    model = MatryoshkaBatchTopKSAE(train.shape[1], m, k, prefixes).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=16.0 / (125.0 * math.sqrt(m)), betas=(0.9, 0.999))
     generator = torch.Generator(device="cpu")
     generator.manual_seed(SEED)
 
-    for step, indices in batches(len(train), a.batch_size, a.steps, generator):
+    for step, indices in batches(len(train), batch_size, steps, generator):
         batch = train.index_select(0, indices.to(device))
         if step == 0:
             with torch.no_grad():
@@ -100,15 +91,28 @@ def main():
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
         model.normalize_decoder_()
-        if step % 1000 == 0 or step + 1 == a.steps:
-            print(json.dumps({"step": step + 1, "loss": float(result.loss), "threshold": float(model.threshold)}),
-                  flush=True)
-
+        if (step + 1) % 10_000 == 0 or step + 1 == steps:
+            print(json.dumps({"step": step + 1, "loss": round(float(result.loss.detach()), 4)}), flush=True)
     model.eval()
-    metrics = evaluate(model, validation, a.batch_size)
+    return model, evaluate(model, validation, batch_size)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--train", type=Path, required=True)
+    p.add_argument("--validation", type=Path, required=True)
+    p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--dictionary-size", type=int, default=2048)
+    p.add_argument("--k", type=int, default=4)
+    p.add_argument("--steps", type=int, default=100_000)
+    p.add_argument("--batch-size", type=int, default=4096)
+    p.add_argument("--device", default=None)
+    a = p.parse_args()
+    model, metrics = train_sae(np.load(a.train), np.load(a.validation), a.dictionary_size, a.k, a.steps,
+                               a.batch_size, a.device)
     a.output.mkdir(parents=True, exist_ok=True)
     model.save(a.output / "sae.npz")
-    (a.output / "metrics.json").write_text(json.dumps({"validation": metrics, "prefixes": prefixes}, indent=2))
+    (a.output / "metrics.json").write_text(json.dumps({"validation": metrics, "prefixes": list(model.prefixes)}, indent=2))
     print(json.dumps(metrics))
 
 

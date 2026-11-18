@@ -143,6 +143,16 @@ class ImageCache:
                                   .unmask(MASKED, False).rename([f"r{i:02d}_{b}" for b in BANDS]).toFloat())
                 pixels = ee.data.computePixels({"expression": ee.Image.cat(*images), "fileFormat": "NUMPY_NDARRAY", "grid": grid})
                 break
+            except ee.EEException as error:
+                # Scene-dense places can exceed Earth Engine's per-request memory; fetch the halves separately.
+                if "memory limit" in str(error) and len(batch) > 1:
+                    half = len(batch) // 2
+                    self._download(batch[:half])
+                    self._download(batch[half:])
+                    return
+                if attempt == 3:
+                    raise
+                time.sleep(5.0 * 2 ** (attempt - 1))
             except Exception:
                 if attempt == 3:
                     raise

@@ -5,3 +5,5 @@ dimension is active or inactive, writes a description, and refines it against a
 validation fidelity score; the final description is scored once on held-out locations
 and given a short label.
 """
+
+from .interpret import interpret_dimensions

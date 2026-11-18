@@ -1,134 +1,178 @@
-# SAEarth
+# SAEarth: Interpreting Earth Embeddings with Sparse Representations and LLM Agents
 
-**Interpreting Earth embeddings with sparse representations and LLM agents.**
+**[Concept Explorer](https://saearth.wenruixu.com)** | **Paper** (arXiv, link coming soon) | [Released models and interpretations](#what-is-released)
 
-SAEarth turns a dense Earth embedding into a sparse representation whose dimensions
-are described in natural language and validated on held-out locations. It works in
-two steps:
+SAEarth turns a dense Earth embedding into a sparse representation whose dimensions are
+described in natural language and validated on held-out locations. We release this
+representation for the AlphaEarth and TESSERA embeddings: the trained models, a
+description of every interpreted dimension with its held-out fidelity, and the code to
+apply the method to other embeddings.
 
-1. **Decompose.** A Matryoshka BatchTopK sparse autoencoder (SAE) maps each 64-d
-   AlphaEarth or 128-d TESSERA embedding to 2,048 sparse dimensions, about 4 of which
-   are active per location-year.
-2. **Interpret.** An LLM agent queries and views annual Sentinel-2 images of strongly
-   active, weakly active and inactive location-years, writes a description of each
-   dimension, and refines it with fidelity feedback. A judge then scores the final
-   description once on held-out locations the agent never saw (test F1).
+<p align="center"><img src="assets/framework.png" width="560" alt="SAEarth in two steps: sparse decomposition and agentic interpretation"></p>
 
-This repository releases the trained models, the interpretation of every interpreted
-dimension, and the code for both steps.
+## Contents
 
-Browse all concepts in the **[Concept Explorer](https://saearth.wenruixu.com)**.
+- [What is released](#what-is-released)
+- [Quickstart](#quickstart)
+- [Method](#method)
+- [Apply SAEarth to your own embeddings](#apply-saearth-to-your-own-embeddings)
+- [FAQ](#faq)
+- [Citation](#citation)
+- [License](#license)
 
 ## What is released
 
 | | AlphaEarth | TESSERA |
 |---|---|---|
-| SAE (M = 2,048, K = 4) | `models/alphaearth/sae.npz` | `models/tessera/sae.npz` |
-| k-means (2,048 clusters) | `models/alphaearth/kmeans.npz` | `models/tessera/kmeans.npz` |
-| Interpreted SAE dimensions | 1,790 (`interpretations/alphaearth_sae.csv`) | 1,719 (`interpretations/tessera_sae.csv`) |
+| Sparse autoencoder (2,048 dimensions, about 4 active) | `models/alphaearth/sae.npz` | `models/tessera/sae.npz` |
+| k-means (2,048 clusters, one active) | `models/alphaearth/kmeans.npz` | `models/tessera/kmeans.npz` |
+| Interpreted dimensions | 1,790 (`interpretations/alphaearth_sae.csv`) | 1,719 (`interpretations/tessera_sae.csv`) |
 | Median held-out test F1 | 0.839 | 0.817 |
 | Faithful (test F1 ≥ 0.69) | 96.4% | 92.7% |
 
-`interpretations/alphaearth_dims.csv` also describes the 64 original AlphaEarth
-dimensions with the same agent and test, for comparison.
+The interpreted dimensions carry 99.9% of the activation mass of each SAE.
+`interpretations/alphaearth_dims.csv` describes the 64 original AlphaEarth dimensions with
+the same agent and test, for comparison.
 
-A dimension is interpreted when the top third of its activations covers at least 150
-distinct locations. The interpreted dimensions carry 99.9% of the activation mass.
-
-### Interpretation tables
+Each interpretation table has one row per dimension:
 
 | Column | Meaning |
 |---|---|
 | `dimension` | SAE dimension (0–2,047) |
-| `level` | Matryoshka level: L1 = 0–127, L2 = 128–383, L3 = 384–895, L4 = 896–2,047 (coarse to fine) |
-| `theme` | One of eight themes shared by both embeddings (e.g. Agricultural fields, Built-up settlements) |
+| `level` | Matryoshka level, coarse to fine: L1 = 0–127, L2 = 128–383, L3 = 384–895, L4 = 896–2,047 |
+| `theme` | One of eight themes shared by both embeddings, such as Agricultural fields or Built-up settlements |
 | `label` | Short label |
 | `interpretation` | Full description written by the agent |
-| `test_f1` | Fidelity on held-out locations: F1 of the judge's image-by-image predictions of whether the dimension is in the top third of its activations (50 locations) or inactive (50 locations) |
+| `test_f1` | Fidelity on 100 held-out locations: F1 of the judge's image-by-image predictions of whether the dimension is in the top third of its activations or inactive |
 | `faithful` | `test_f1 >= 0.69` |
 | `activation_share` | Share of all activation mass carried by the dimension |
 
-## Quick start
+## Quickstart
 
 ```bash
-pip install -r requirements.txt
+git clone https://github.com/ruaruaxu/saearth.git
+cd saearth
+pip install -e .
 ```
 
-Encode embeddings and read the concepts of each location-year:
-
 ```python
-import numpy as np, pandas as pd
-from step1_decompose import load_sae, encode
+import numpy as np
+import saearth
 
-sae = load_sae("models/alphaearth/sae.npz")
-concepts = pd.read_csv("interpretations/alphaearth_sae.csv").set_index("dimension")
+sae = saearth.load_sae("alphaearth")              # or "tessera"
+concepts = saearth.load_concepts("alphaearth")    # the interpretation table, indexed by dimension
 
-x = np.load("my_alphaearth_embeddings.npy")      # [n, 64] float32
-codes = encode(sae, x)                           # [n, 2048], about 4 nonzero per row
+x = np.load("my_alphaearth_embeddings.npy")       # [n, 64] float32
+codes = saearth.encode(sae, x)                    # [n, 2048], about 4 nonzero per row
 for d in np.flatnonzero(codes[0]):
     if d in concepts.index:
         print(d, round(float(codes[0, d]), 3), concepts.label[d])
 ```
 
-`examples/encode_location.py` does the same for any longitude, latitude and year,
-reading the AlphaEarth embedding from Earth Engine.
-
-## Step 1: Decompose (`step1_decompose/`)
+[`notebooks/quickstart.ipynb`](notebooks/quickstart.ipynb) reads the AlphaEarth embedding of
+any place from Earth Engine and lists its concepts.
 
 **Inputs.** AlphaEarth embeddings as served by the Earth Engine collection
 `GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL`, or dequantized from the GeoTIFF release with
-`dequantize_alphaearth`. TESSERA v1.1 embeddings scaled to unit length with
-`unit_length`.
+`saearth.dequantize_alphaearth`. TESSERA v1.1 embeddings scaled to unit length with
+`saearth.unit_length`. The code of each row is independent of the other rows, so any batch
+size gives the same result.
 
-**Encode** with a released model:
+## Method
+
+**Step 1: Sparse decomposition** (`saearth.decompose`). A Matryoshka BatchTopK sparse
+autoencoder maps each embedding to 2,048 dimensions, about 4 of which are active per
+location-year. The Matryoshka prefixes order the dimensions from coarse (L1) to fine (L4).
+We also release k-means models with the same number of units, which assign each embedding
+to one cluster.
+
+**Step 2: Agentic interpretation** (`saearth.interpret`). For each dimension, the
+locations are split into three disjoint sets, each location contributing one year: a
+validation set (50 top-third, 50 inactive), a test set of the same size, and the remaining
+locations for exploration. An LLM agent sees only annual Sentinel-2 RGB composites (1.28 km
+across at 10 m) and their years, never coordinates. It can
+
+- **query** samples from an activation quantile range, random inactive samples, or inactive
+  samples whose embeddings are closest to strongly active ones,
+- **view** up to 50 images per call,
+- **score** a candidate description: a judge predicts, image by image, whether the
+  description matches each validation location, and the agent receives the F1,
+- **finish** when it is satisfied.
+
+The description with the best validation F1 is kept and scored once on the test set,
+which the agent never sees. A short label is then written from the description and a map
+of where the dimension is active. The released interpretations use `gpt-6-luna` as agent,
+judge and label model.
+
+## Apply SAEarth to your own embeddings
+
+[`notebooks/apply_to_new_embeddings.ipynb`](notebooks/apply_to_new_embeddings.ipynb) runs
+both steps end to end on a sample drawn from Earth Engine. Install the extra dependencies
+first:
 
 ```bash
-python -m step1_decompose.encode --model models/alphaearth/sae.npz --embeddings x.npy --output codes.npz
-python -m step1_decompose.encode --model models/alphaearth/kmeans.npz --embeddings x.npy --output clusters.npz
-```
-
-The SAE code of a row is independent of the other rows (a single frozen activation
-threshold). k-means assigns each row to its nearest center, with the cosine to that
-center as its activation.
-
-**Train** an SAE on your own embeddings (defaults reproduce the released models:
-M = 2,048, K = 4, prefixes 128/384/896/2,048, 100,000 steps of batch 4,096, seed 42):
-
-```bash
-python -m step1_decompose.train_sae --train train.npy --validation validation.npy --output runs/my_sae
-```
-
-## Step 2: Interpret (`step2_interpret/`)
-
-```bash
-export OPENAI_API_KEY=...
+pip install -e ".[interpret]"
 earthengine authenticate
-python -m step2_interpret.interpret --rows rows.parquet --embeddings x.npy --codes codes.npz \
-    --dimensions 454 12 --output out/ --ee-project <your-earth-engine-project>
+export OPENAI_API_KEY=...
 ```
 
-`rows.parquet` lists each location-year (`location_id`, `year`, `longitude`,
-`latitude`) in the same order as the embeddings and codes. For each dimension:
+**Step 1.** Train an SAE on float32 `[n, d]` embeddings. The defaults reproduce the
+released models: 2,048 dimensions, K = 4, Matryoshka prefixes 128/384/896/2,048, 100,000
+steps of batch 4,096, seed 42.
 
-1. **Three disjoint sets of locations.** A validation set (50 top-third, 50 inactive)
-   gives the agent feedback, a test set (50 + 50) is scored once at the end, and the
-   remaining locations are open for the agent to explore. Each location contributes
-   one year.
-2. **Agent.** The agent sees only images (annual Sentinel-2 RGB composites, 1.28 km
-   across at 10 m) and their years, never coordinates. It can query samples from an
-   activation quantile range, random inactive samples, or inactive samples whose
-   embeddings are closest to strongly active ones; view up to 50 images per call;
-   score a candidate description on the validation set; and finish. The description
-   with the best validation F1 is kept.
-3. **Test.** The judge sees one test image at a time and predicts whether the
-   description matches. The F1 of these predictions is the reported test F1.
-4. **Label.** A short label is written from the description and a map of where the
-   dimension is active.
+```python
+from saearth.decompose import train_sae
+sae, metrics = train_sae(train_embeddings, validation_embeddings)   # metrics: R^2 and mean L0
+sae.save("my_sae.npz")
+```
 
-Results go to `out/<dimension>/result.json` with the agent's full action log in
-`transcript.jsonl`. Images are fetched from Earth Engine and cached in `out/images/`.
-The released interpretations were produced with `gpt-6-luna` as agent, judge and
-label model (the default of `--model`).
+or from the command line:
+
+```bash
+python -m saearth.decompose.train --train train.npy --validation validation.npy --output runs/my_sae
+python -m saearth.decompose.encode --model runs/my_sae/sae.npz --embeddings x.npy --output codes.npz
+```
+
+**Step 2.** Describe dimensions from imagery. `rows.parquet` lists each location-year
+(`location_id`, `year`, `longitude`, `latitude`) in the same order as the embeddings and
+codes.
+
+```python
+from saearth.interpret import interpret_dimensions
+results = interpret_dimensions("rows.parquet", "x.npy", "codes.npz", dimensions=[12, 454],
+                               output="out", ee_project="<your-earth-engine-project>")
+```
+
+or `python -m saearth.interpret.interpret` with the same arguments. Each
+`out/<dimension>/` folder holds `result.json` (interpretation, label, validation and test
+F1), the agent's full action log `transcript.jsonl`, and the map given to the label model.
+Images are fetched from Earth Engine once and cached in `out/images/`.
+
+**Cost.** Interpreting the 1,719 TESSERA dimensions with `gpt-6-luna` cost US$102, about
+US$0.06 per dimension. Step 1 needs no API calls.
+
+## FAQ
+
+**Where and when do the released models apply?** Anywhere AlphaEarth or TESSERA
+embeddings exist, for 2017 onward. The SAEs were trained on 6.7 million location-years from
+the AlphaEarth training coordinates (2017–2023), which cover all major ecoregions.
+
+**Do I need a GPU?** No for encoding and interpretation. Training an SAE with the default
+100,000 steps takes minutes on a GPU and longer on a CPU.
+
+**Why are some dimensions not interpreted?** A dimension is interpreted when the top third
+of its activations covers at least 150 distinct locations, enough to build disjoint
+validation and test sets. The 1,790 and 1,719 interpreted dimensions carry 99.9% of all
+activation mass.
+
+**What does a test F1 of 0.69 mean?** Two human raters scored 100 descriptions against
+held-out images. At a test F1 of 0.69, a description has an even chance of an average
+rating of at least 4 ("good"). For reference, a judge that answers "match" for every image
+reaches an F1 of 0.67.
+
+**Should I use the SAE or the k-means model?** The SAE describes each location with
+about 4 concepts at once and reconstructs the embedding more closely. k-means assigns one
+cluster per location, which is simpler when a single label per location is enough.
 
 ## Citation
 

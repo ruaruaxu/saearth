@@ -202,16 +202,15 @@ function ramp(max) {
 function snippet(emb, c) {
   const e = embedding(emb);
   const read = emb === 'tessera'
-    ? `x = unit_length(np.load("my_tessera_embeddings.npy"))  # [n, ${e.input_dim}], scaled to unit length`
+    ? `x = saearth.unit_length(np.load("my_tessera_embeddings.npy"))  # [n, ${e.input_dim}]`
     : `x = np.load("my_alphaearth_embeddings.npy")  # [n, ${e.input_dim}] float32`;
-  const imports = emb === 'tessera' ? 'load_sae, encode, unit_length' : 'load_sae, encode';
   return [
     'import numpy as np',
-    `from step1_decompose import ${imports}`,
+    'import saearth',
     '',
-    `sae = load_sae("models/${emb}/sae.npz")`,
+    `sae = saearth.load_sae("${emb}")`,
     read,
-    'codes = encode(sae, x)  # [n, 2048], about 4 nonzero per row',
+    'codes = saearth.encode(sae, x)  # [n, 2048], about 4 nonzero per row',
     `activation = codes[:, ${c.dimension}]  # ${c.label}`,
   ].join('\n');
 }
@@ -269,7 +268,7 @@ function renderConcept(emb, data, dim) {
 
     <h2>Use it in code</h2>
     <pre class="code"><button type="button" class="button copy">Copy</button><code>${esc(snippet(emb, c))}</code></pre>
-    <p class="note">Uses <code>step1_decompose</code> and the released model from the
+    <p class="note">Install the <code>saearth</code> package and models from the
       <a href="https://github.com/ruaruaxu/saearth">SAEarth repository</a>.</p>
 
     <nav class="pager" aria-label="Neighboring dimensions">

@@ -1,6 +1,6 @@
 """Interpret sparse dimensions: assays, agent, held-out fidelity and label.
 
-    python -m step2_interpret.interpret --rows rows.parquet --embeddings emb.npy --codes codes.npz \\
+    python -m saearth.interpret.interpret --rows rows.parquet --embeddings emb.npy --codes codes.npz \\
         --dimensions 454 12 --output out/ --ee-project <earth-engine-project> [--model gpt-6-luna]
 
 For each dimension, ``out/<dim>/result.json`` holds the interpretation, label,
@@ -43,6 +43,26 @@ def interpret(d: int, index, images, llm, output: Path, zero_prefix_rows, concur
     return dict(dimension=d, label=label, **outcome, **summary)
 
 
+def interpret_dimensions(rows, embeddings, codes, dimensions, output, ee_project: str, model: str = "gpt-6-luna",
+                         zero_prefix_rows: int | None = None, judge_concurrency: int = 4, ee_workers: int = 4) -> list[dict]:
+    """Interpret each dimension in ``dimensions``; returns the results (also written to ``output/<dim>/result.json``)."""
+    output = Path(output)
+    index = ActivationIndex(rows, embeddings, codes)
+    images = ImageCache(output / "images", ee_project, ee_workers)
+    llm = LLM(model)
+    results = []
+    for d in dimensions:
+        path = output / str(d) / "result.json"
+        if path.is_file():
+            results.append(json.loads(path.read_text()))
+            continue
+        result = interpret(int(d), index, images, llm, output, zero_prefix_rows, judge_concurrency)
+        path.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+        print(json.dumps({k: result.get(k) for k in ("dimension", "status", "validation_f1", "test_f1", "label")}), flush=True)
+        results.append(result)
+    return results
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--rows", type=Path, required=True, help="parquet or csv: location_id, year, longitude, latitude")
@@ -57,16 +77,8 @@ def main():
     p.add_argument("--judge-concurrency", type=int, default=4)
     p.add_argument("--ee-workers", type=int, default=4)
     a = p.parse_args()
-    index = ActivationIndex(a.rows, a.embeddings, a.codes)
-    images = ImageCache(a.output / "images", a.ee_project, a.ee_workers)
-    llm = LLM(a.model)
-    for d in a.dimensions:
-        path = a.output / str(d) / "result.json"
-        if path.is_file():
-            continue
-        result = interpret(d, index, images, llm, a.output, a.zero_prefix_rows, a.judge_concurrency)
-        path.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
-        print(json.dumps({k: result.get(k) for k in ("dimension", "status", "validation_f1", "test_f1", "label")}), flush=True)
+    interpret_dimensions(a.rows, a.embeddings, a.codes, a.dimensions, a.output, a.ee_project, a.model,
+                         a.zero_prefix_rows, a.judge_concurrency, a.ee_workers)
 
 
 if __name__ == "__main__":
