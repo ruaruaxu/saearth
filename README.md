@@ -206,5 +206,14 @@ cluster per location, which is simpler when a single label per location is enoug
 ## License
 
 Code: MIT. Models and interpretations: CC BY 4.0 for AlphaEarth and CC BY-SA 4.0 for
-TESSERA (see `LICENSE`). Derived from AlphaEarth Foundations embeddings (Google, CC BY
-4.0), TESSERA embeddings, and Copernicus Sentinel-2 data.
+TESSERA (see `LICENSE`).
+
+Attribution:
+
+- The [AlphaEarth Foundations Satellite Embedding dataset](https://developers.google.com/earth-engine/datasets/catalog/GOOGLE_SATELLITE_EMBEDDING_V1_ANNUAL)
+  is produced by Google and Google DeepMind and is licensed under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We trained sparse
+  autoencoders and k-means models on these embeddings and interpreted their dimensions.
+- The TESSERA models and interpretations are derived from TESSERA embeddings.
+- The example images, including those in `assets/framework.png`, contain modified
+  Copernicus Sentinel data 2017–2023.
