@@ -1,7 +1,6 @@
 'use strict';
 // SAEarth concept explorer: a static single-page site. Routes (hash): #<embedding> browse, #<embedding>/<dimension>
-// concept page, #<embedding>/map semantic map, #<embedding>/themes theme maps. Data comes from data/ (relative paths),
-// written by scripts/release/build_explorer_data.py.
+// concept page, #<embedding>/map semantic map, #<embedding>/themes theme maps. Data comes from data/ (relative paths).
 
 // One color per joint theme (identity colors with a legend): the paper's blue and red for water and settlements,
 // colorblind-safe Okabe-Ito hues for the rest.
@@ -21,7 +20,7 @@ const app = document.getElementById('app');
 const tooltip = document.getElementById('tooltip');
 const number = new Intl.NumberFormat('en-US');
 const cache = new Map();
-const state = { q: '', theme: 'all', level: 'all', faithful: false, sort: 'f1', layout: 'grid', shown: PAGE };
+const state = { q: '', theme: 'all', level: 'all', faithful: false, sort: 'share', layout: 'grid', shown: PAGE };
 const mapState = { q: '', theme: null };
 const scrollMemory = {};
 let site = null;
@@ -130,8 +129,8 @@ function renderBrowse(emb, data) {
         <label>Matryoshka level<select id="level">${option('all', 'All levels', state.level === 'all')}${[1, 2, 3, 4].map(l =>
           option(String(l), `Level ${l} (dimensions ${LEVELS[l]})`, state.level === String(l))).join('')}</select></label>
         <label class="check"><input type="checkbox" id="faithful"${state.faithful ? ' checked' : ''}> Faithful only (test F1 ≥ ${site.faithful_f1})</label>
-        <label>Sort by<select id="sort">${option('f1', 'Test F1, highest first', state.sort === 'f1')}${option('share',
-          'Activation share, highest first', state.sort === 'share')}${option('dimension', 'Dimension', state.sort === 'dimension')}</select></label>
+        <label>Sort by<select id="sort">${option('share', 'Activation share, highest first', state.sort === 'share')}${option('f1',
+          'Test F1, highest first', state.sort === 'f1')}${option('dimension', 'Dimension', state.sort === 'dimension')}</select></label>
       </div>
     </aside>
     <section aria-label="Concepts">
