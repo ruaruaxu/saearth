@@ -42,8 +42,10 @@ img { display: block; max-width: 100%; }
 .soon small { font-size: 12px; }
 .hint { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
 .use-code { border: 1px solid var(--blue); border-radius: 8px; padding: 12px; background: var(--blue-light); }
-.use-code strong { display: block; font-size: 16px; margin-bottom: 8px; }
-.use-code pre.code { background: var(--bg); padding: 10px 12px; padding-right: 64px; font-size: 12px; white-space: pre; }
+.use-code-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.use-code-head strong { font-size: 16px; }
+.use-code .copy { position: static; padding: 2px 10px; font-size: 13px; }
+.use-code pre.code { background: var(--bg); padding: 10px 12px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .use-code p { margin: 8px 0 0; font-size: 13px; }
 .use-code code { font-family: var(--mono); }
 
