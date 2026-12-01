@@ -64,7 +64,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px; min-height: 60vh; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
 .card { display: flex; flex-direction: column; text-decoration: none; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .card:hover { border-color: var(--blue); }
-.card img { width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--band); }
+.card img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; background: var(--band); }
 .card .body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
 .card .label { font-weight: 700; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; }
@@ -92,7 +92,7 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px; min-height: 60vh; }
 .interpretation { font-size: 17px; line-height: 1.6; margin: 0; }
 .examples { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 0; }
 .examples figure { margin: 0; }
-.examples img { width: 100%; aspect-ratio: 1; object-fit: cover; image-rendering: auto; border-radius: 4px; background: var(--band); }
+.examples img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; image-rendering: auto; border-radius: 4px; background: var(--band); }
 .examples figcaption { font-size: 13px; margin-top: 4px; }
 .note { font-size: 13px; margin: 8px 0 0; }
 .map img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 4px; }
