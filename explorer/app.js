@@ -122,15 +122,7 @@ function renderBrowse(emb, data) {
       <div class="stats">
         <div class="stat"><strong>${number.format(s.n)}</strong><span>concepts</span></div>
         <div class="stat"><strong>${f1(s.median)}</strong><span>median test F1</span></div>
-        <div class="stat"><strong>${(s.faithful * 100).toFixed(1)}%</strong><span>faithful (test F1 ≥ ${site.faithful_f1})</span></div>
-      </div>
-      <div class="use-code">
-        <strong>Use our code!</strong>
-        <pre class="code"><button type="button" class="button copy">Copy</button><code>git clone https://github.com/ruaruaxu/saearth.git
-cd saearth
-pip install -e .</code></pre>
-        <p>Encode any ${esc(e.name)} embedding with <code>saearth.encode</code>. See the
-        <a href="https://github.com/ruaruaxu/saearth#quickstart">quickstart</a>.</p>
+        <div class="stat"><strong>${(s.faithful * 100).toFixed(1)}%</strong><span>faithful<br>(test F1 ≥ ${site.faithful_f1})</span></div>
       </div>
       <div class="filters">
         <label>Search<input type="search" id="q" placeholder="Words or a dimension number" autocomplete="off"></label>
@@ -141,6 +133,14 @@ pip install -e .</code></pre>
         <label class="check"><input type="checkbox" id="faithful"${state.faithful ? ' checked' : ''}> Faithful only (test F1 ≥ ${site.faithful_f1})</label>
         <label>Sort by<select id="sort">${option('share', 'Activation share, highest first', state.sort === 'share')}${option('f1',
           'Test F1, highest first', state.sort === 'f1')}${option('dimension', 'Dimension', state.sort === 'dimension')}</select></label>
+      </div>
+      <div class="use-code">
+        <div class="use-code-head"><strong>Use our code!</strong><button type="button" class="button copy">Copy</button></div>
+        <pre class="code"><code>git clone https://github.com/ruaruaxu/saearth.git
+cd saearth
+pip install -e .</code></pre>
+        <p>Encode any ${esc(e.name)} embedding with <code>saearth.encode</code>. See the
+        <a href="https://github.com/ruaruaxu/saearth#quickstart">quickstart</a>.</p>
       </div>
     </aside>
     <section aria-label="Concepts">
