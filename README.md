@@ -43,7 +43,7 @@ Each interpretation table has one row per dimension:
 | `theme` | One of eight themes shared by both embeddings, such as Agricultural fields or Built-up settlements |
 | `label` | Short label |
 | `interpretation` | Full description written by the agent |
-| `test_f1` | Fidelity on 100 held-out locations: F1 of the judge's image-by-image predictions of whether the dimension is in the top third of its activations or inactive |
+| `test_f1` | Fidelity on 100 held-out locations: F1 of the LLM annotator's image-by-image predictions of whether the dimension is in the top third of its activations or inactive |
 | `faithful` | `test_f1 >= 0.69` |
 | `activation_share` | Share of all activation mass carried by the dimension |
 
@@ -90,19 +90,20 @@ to one cluster.
 locations are split into three disjoint sets, each location contributing one year: a
 validation set (50 top-third, 50 inactive), a test set of the same size, and the remaining
 locations for exploration. An LLM agent sees only annual Sentinel-2 RGB composites (1.28 km
-across at 10 m) and their years, never coordinates. It can
+across at 10 m), statistics computed from these images, and their years, with no location
+information. It can
 
 - **query** samples from an activation quantile range, random inactive samples, or inactive
   samples whose embeddings are closest to strongly active ones,
 - **view** up to 50 images per call,
-- **score** a candidate description: a judge predicts, image by image, whether the
+- **score** a candidate description: an LLM annotator predicts, image by image, whether the
   description matches each validation location, and the agent receives the F1,
 - **finish** when it is satisfied.
 
 The description with the best validation F1 is kept and scored once on the test set,
 which the agent never sees. A short label is then written from the description and a map
 of where the dimension is active. The released interpretations use `gpt-6-luna` as agent,
-judge and label model.
+LLM annotator and label model.
 
 ## Apply SAEarth to your own embeddings
 
@@ -184,10 +185,10 @@ of its activations covers at least 150 distinct locations, enough to build disjo
 validation and test sets. The 1,790 and 1,719 interpreted dimensions carry 99.9% of all
 activation mass.
 
-**What does a test F1 of 0.69 mean?** Two human raters scored 100 descriptions against
-held-out images. At a test F1 of 0.69, a description has an even chance of an average
-rating of at least 4 ("good"). For reference, a judge that answers "match" for every image
-reaches an F1 of 0.67.
+**What does a test F1 of 0.69 mean?** Two human annotators rated 100 descriptions against
+the most strongly activating images of each dimension. At a test F1 of 0.69, the
+probability that the two annotators give a mean rating of at least 4 ("agree") reaches 0.5.
+For reference, an annotator answering at random scores an F1 of 0.5.
 
 **Should I use the SAE or the k-means model?** The SAE describes each location with
 about 4 concepts at once and reconstructs the embedding more closely. k-means assigns one

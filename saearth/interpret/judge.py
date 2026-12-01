@@ -1,8 +1,8 @@
 """Fidelity: does an interpretation pick out the active samples of an assay?
 
-A judge model sees one assay image at a time (RGB plus raster statistics, no location)
+An LLM annotator sees one assay image at a time (RGB plus raster statistics, no location)
 and answers whether the complete interpretation is visibly present. With the top-third
-actives as the positive class and the judge's "match" as the prediction, fidelity is
+actives as the positive class and the annotator's "match" as the prediction, fidelity is
 the F1 score over the 100 samples (0 when undefined).
 """
 

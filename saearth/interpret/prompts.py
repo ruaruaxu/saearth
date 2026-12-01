@@ -1,7 +1,7 @@
 """Every prompt, schema and text rule sent to or applied to the language model.
 
 The strings are kept verbatim from the method as run; changing any of them changes
-what the agent, the fidelity judge or the label writer sees.
+what the agent, the LLM annotator or the label writer sees.
 """
 
 import re
@@ -92,7 +92,7 @@ RETRY_MESSAGE = ("Your previous JSON response failed semantic validation with th
                  "supplied schema and semantic requirements. Do not repeat the invalid "
                  "response.")
 
-# ---------------------------------------------------------------- fidelity judge
+# ---------------------------------------------------------------- LLM annotator
 
 JUDGE_SYSTEM_PROMPT = """You are evaluating the fixed-assay fidelity of one complete neuron
 interpretation. You receive one annual RGB satellite sample, image-derived raster statistics, and

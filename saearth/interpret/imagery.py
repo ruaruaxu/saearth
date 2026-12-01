@@ -68,14 +68,12 @@ def stretch(data: np.ndarray) -> np.ndarray:
 
 
 def raster_statistics(path: Path) -> dict:
-    """Image-derived statistics shown to the agent and the judge."""
+    """Image-derived statistics shown to the agent and the LLM annotator (no location information)."""
     import rasterio
 
     with rasterio.open(path) as dataset:
         raw = dataset.read(masked=True)
         dtypes = list(dataset.dtypes)
-        crs = str(dataset.crs) if dataset.crs else ""
-        transform = tuple(float(value) for value in dataset.transform)
     data = np.asarray(raw.filled(np.nan), dtype=np.float32)
     finite = np.isfinite(data)
     bands = {}
@@ -85,7 +83,7 @@ def raster_statistics(path: Path) -> dict:
                        "q10": float(np.quantile(values, 0.10)), "median": float(np.median(values)),
                        "q90": float(np.quantile(values, 0.90))}
     gray = np.nanmean(data, axis=0)
-    return {"driver": "GTiff", "shape": [3, SIZE, SIZE], "dtypes": dtypes, "crs": crs, "transform": list(transform),
+    return {"driver": "GTiff", "shape": [3, SIZE, SIZE], "dtypes": dtypes,
             "valid_pixel_fraction": float(finite.all(axis=0).mean()), "bands": bands,
             "mean_absolute_horizontal_gradient": float(np.nanmean(np.abs(np.diff(gray, axis=1)))),
             "mean_absolute_vertical_gradient": float(np.nanmean(np.abs(np.diff(gray, axis=0)))),

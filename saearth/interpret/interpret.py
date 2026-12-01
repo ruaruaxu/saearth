@@ -71,7 +71,7 @@ def main():
     p.add_argument("--dimensions", type=int, nargs="+", required=True)
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--ee-project", required=True, help="your Earth Engine cloud project")
-    p.add_argument("--model", default="gpt-6-luna", help="agent, fidelity judge and label model")
+    p.add_argument("--model", default="gpt-6-luna", help="agent, LLM annotator and label model")
     p.add_argument("--zero-prefix-rows", type=int, default=None,
                    help="draw random inactive rows from this many rows in row-rank order (default: all rows)")
     p.add_argument("--judge-concurrency", type=int, default=4)
