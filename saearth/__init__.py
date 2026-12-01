@@ -14,13 +14,13 @@ The released models and interpretations can be used directly:
 
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+PACKAGE = Path(__file__).resolve().parent  # the released models and tables ship inside the package
 EMBEDDINGS = ("alphaearth", "tessera")
 
 
 def _resource(name_or_path, filename: str) -> Path:
     if str(name_or_path) in EMBEDDINGS:
-        return ROOT / "models" / str(name_or_path) / filename
+        return PACKAGE / "models" / str(name_or_path) / filename
     return Path(name_or_path)
 
 
@@ -68,4 +68,4 @@ def load_kmeans(name_or_path):
 def load_concepts(embedding: str):
     """The interpreted SAE dimensions of "alphaearth" or "tessera" as a DataFrame indexed by dimension."""
     import pandas as pd
-    return pd.read_csv(ROOT / "interpretations" / f"{embedding}_sae.csv").set_index("dimension")
+    return pd.read_csv(PACKAGE / "interpretations" / f"{embedding}_sae.csv").set_index("dimension")

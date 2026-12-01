@@ -20,14 +20,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Models and interpretations derived from AlphaEarth (models/alphaearth/,
-interpretations/alphaearth_*.csv) are licensed under the Creative Commons
+Models and interpretations derived from AlphaEarth (saearth/models/alphaearth/,
+saearth/interpretations/alphaearth_*.csv) are licensed under the Creative Commons
 Attribution 4.0 International License (CC BY 4.0),
 https://creativecommons.org/licenses/by/4.0/. They are derived from the
 AlphaEarth Foundations Satellite Embedding dataset, which is produced by Google
 and Google DeepMind and licensed under CC BY 4.0.
 
-Models and interpretations derived from TESSERA (models/tessera/,
-interpretations/tessera_*.csv) are licensed under the Creative Commons
+Models and interpretations derived from TESSERA (saearth/models/tessera/,
+saearth/interpretations/tessera_*.csv) are licensed under the Creative Commons
 Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0),
 https://creativecommons.org/licenses/by-sa/4.0/.

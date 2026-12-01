@@ -8,7 +8,7 @@ representation for the AlphaEarth and TESSERA embeddings: the trained models, a
 description of every interpreted dimension with its held-out fidelity, and the code to
 apply the method to other embeddings.
 
-<p align="center"><img src="assets/framework.png" width="560" alt="SAEarth in two steps: sparse decomposition and agentic interpretation"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/ruaruaxu/saearth/main/assets/framework.png" width="560" alt="SAEarth in two steps: sparse decomposition and agentic interpretation"></p>
 
 ## Contents
 
@@ -24,14 +24,14 @@ apply the method to other embeddings.
 
 | | AlphaEarth | TESSERA |
 |---|---|---|
-| Sparse autoencoder (2,048 dimensions, about 4 active) | `models/alphaearth/sae.npz` | `models/tessera/sae.npz` |
-| k-means (2,048 clusters, one active) | `models/alphaearth/kmeans.npz` | `models/tessera/kmeans.npz` |
-| Interpreted dimensions | 1,790 (`interpretations/alphaearth_sae.csv`) | 1,719 (`interpretations/tessera_sae.csv`) |
+| Sparse autoencoder (2,048 dimensions, about 4 active) | `saearth/models/alphaearth/sae.npz` | `saearth/models/tessera/sae.npz` |
+| k-means (2,048 clusters, one active) | `saearth/models/alphaearth/kmeans.npz` | `saearth/models/tessera/kmeans.npz` |
+| Interpreted dimensions | 1,790 (`saearth/interpretations/alphaearth_sae.csv`) | 1,719 (`saearth/interpretations/tessera_sae.csv`) |
 | Median held-out test F1 | 0.839 | 0.817 |
 | Faithful (test F1 ≥ 0.69) | 96.4% | 92.7% |
 
 The interpreted dimensions carry 99.9% of the activation mass of each SAE.
-`interpretations/alphaearth_dims.csv` describes the 64 original AlphaEarth dimensions with
+`saearth/interpretations/alphaearth_dims.csv` describes the 64 original AlphaEarth dimensions with
 the same agent and test, for comparison.
 
 Each interpretation table has one row per dimension:
@@ -50,10 +50,11 @@ Each interpretation table has one row per dimension:
 ## Quickstart
 
 ```bash
-git clone https://github.com/ruaruaxu/saearth.git
-cd saearth
-pip install -e .
+pip install git+https://github.com/ruaruaxu/saearth.git
 ```
+
+The package includes the released models and interpretation tables. To change the code,
+clone the repository and run `pip install -e .` instead.
 
 ```python
 import numpy as np
@@ -69,7 +70,7 @@ for d in np.flatnonzero(codes[0]):
         print(d, round(float(codes[0, d]), 3), concepts.label[d])
 ```
 
-[`notebooks/quickstart.ipynb`](notebooks/quickstart.ipynb) reads the AlphaEarth embedding of
+[`notebooks/quickstart.ipynb`](https://github.com/ruaruaxu/saearth/blob/main/notebooks/quickstart.ipynb) reads the AlphaEarth embedding of
 any place from Earth Engine and lists its concepts.
 
 **Inputs.** AlphaEarth embeddings as served by the Earth Engine collection
@@ -107,7 +108,7 @@ LLM annotator and label model.
 
 ## Apply SAEarth to your own embeddings
 
-[`notebooks/apply_to_new_embeddings.ipynb`](notebooks/apply_to_new_embeddings.ipynb) runs
+[`notebooks/apply_to_new_embeddings.ipynb`](https://github.com/ruaruaxu/saearth/blob/main/notebooks/apply_to_new_embeddings.ipynb) runs
 both steps end to end on a sample drawn from Earth Engine, with the method, M and K set in
 one cell. Install the extra dependencies first:
 

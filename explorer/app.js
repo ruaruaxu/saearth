@@ -149,9 +149,7 @@ function renderBrowse(emb, data) {
       </div>
       <div class="use-code">
         <div class="use-code-head"><strong>Use our code!</strong><button type="button" class="button copy">Copy</button></div>
-        <pre class="code"><code>git clone https://github.com/ruaruaxu/saearth.git
-cd saearth
-pip install -e .</code></pre>
+        <pre class="code"><code>pip install git+https://github.com/ruaruaxu/saearth.git</code></pre>
         <p>Encode any ${esc(e.name)} embedding with <code>saearth.encode</code>. See the
         <a href="https://github.com/ruaruaxu/saearth#quickstart">quickstart</a>.</p>
       </div>
