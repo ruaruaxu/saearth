@@ -57,6 +57,8 @@ function load(id) {
   return cache.get(id);
 }
 
+const SHARE_TIP = "The concept's share of all SAE activation";
+
 function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const ids = site.embeddings.map(e => e.id);
@@ -122,6 +124,14 @@ function renderBrowse(emb, data) {
         <div class="stat"><strong>${f1(s.median)}</strong><span>median test F1</span></div>
         <div class="stat"><strong>${(s.faithful * 100).toFixed(1)}%</strong><span>faithful (test F1 ≥ ${site.faithful_f1})</span></div>
       </div>
+      <div class="use-code">
+        <strong>Use our code!</strong>
+        <pre class="code"><button type="button" class="button copy">Copy</button><code>git clone https://github.com/ruaruaxu/saearth.git
+cd saearth
+pip install -e .</code></pre>
+        <p>Encode any ${esc(e.name)} embedding with <code>saearth.encode</code>. See the
+        <a href="https://github.com/ruaruaxu/saearth#quickstart">quickstart</a>.</p>
+      </div>
       <div class="filters">
         <label>Search<input type="search" id="q" placeholder="Words or a dimension number" autocomplete="off"></label>
         <label>Theme<select id="theme">${option('all', 'All themes', state.theme === 'all')}${site.themes.map(t =>
@@ -152,6 +162,12 @@ function renderBrowse(emb, data) {
     document.getElementById(id).addEventListener('change', ev => { state[id] = ev.target.value; update(); });
   }
   document.getElementById('faithful').addEventListener('change', ev => { state.faithful = ev.target.checked; update(); });
+  const copy = app.querySelector('.use-code .copy');
+  copy.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(app.querySelector('.use-code code').textContent);
+    copy.textContent = 'Copied';
+    setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
+  });
   app.querySelector('.layout-toggle').addEventListener('click', ev => {
     const button = ev.target.closest('button[data-layout]');
     if (!button) return;
@@ -179,7 +195,7 @@ function renderResults(emb, data) {
         <a class="row" href="#${emb}/${c.dimension}">${thumb(c)}
           <span><span class="label">${esc(c.label)}</span><span class="meta"><span>Dimension ${c.dimension}</span><span>L${c.level}</span>
             <span>${dot(c.theme)}${esc(c.theme)}</span></span></span>
-          <span class="numbers">Test F1 ${f1(c.test_f1)}<br>Share ${pct(c.activation_share)}</span></a>`).join('')}</div>`;
+          <span class="numbers">Test F1 ${f1(c.test_f1)}<br><span class="hint" title="${SHARE_TIP}">Share</span> ${pct(c.activation_share)}</span></a>`).join('')}</div>`;
   const more = list.length > shown.length ? `<button type="button" class="button more" id="more">Show more</button>` : '';
   const empty = list.length ? '' : '<p class="empty">No concepts match these filters.</p>';
   const results = document.getElementById('results');
@@ -244,7 +260,7 @@ function renderConcept(emb, data, dim) {
       <div><dt>Theme</dt><dd>${dot(c.theme)}${esc(c.theme)}</dd></div>
       <div><dt>Test F1</dt><dd>${f1(c.test_f1)}</dd></div>
       <div><dt>Faithful (test F1 ≥ ${site.faithful_f1})</dt><dd>${c.faithful ? '<span class="badge">Yes</span>' : 'No'}</dd></div>
-      <div><dt>Activation share</dt><dd>${pct(c.activation_share)}</dd></div>
+      <div><dt><span class="hint" title="${SHARE_TIP}">Activation share</span></dt><dd>${pct(c.activation_share)}</dd></div>
     </dl>
     <p class="interpretation">${esc(c.interpretation)}</p>
 

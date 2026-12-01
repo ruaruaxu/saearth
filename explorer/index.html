@@ -5,14 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SAEarth concept explorer</title>
 <meta name="description" content="Browse the interpreted concepts of sparse autoencoders trained on the AlphaEarth and TESSERA Earth embeddings.">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <header class="site-header">
   <a class="brand" href="#">SAEarth <span>concept explorer</span></a>
   <div class="switch" role="group" aria-label="Embedding" id="embedding-switch"></div>
   <nav class="views" aria-label="Views" id="view-nav"></nav>
-  <a class="repo" href="https://github.com/ruaruaxu/saearth">GitHub</a>
+  <div class="top-links">
+    <span class="soon" title="The arXiv link will be added here">Paper <small>(coming soon)</small></span>
+    <a href="https://github.com/ruaruaxu/saearth">GitHub</a>
+  </div>
 </header>
 <main id="app" aria-live="polite"><p class="loading">Loading concepts</p></main>
 <footer class="site-footer">
@@ -25,6 +28,6 @@
     (code MIT, models and interpretations CC BY 4.0 for AlphaEarth and CC BY-SA 4.0 for TESSERA).</p>
 </footer>
 <div class="tooltip" id="tooltip" hidden></div>
-<script src="app.js?v=1"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>
