@@ -158,3 +158,12 @@ pre.code { position: relative; background: var(--band); border-radius: 6px; padd
   .site-footer { padding: 16px; }
   h1 { font-size: 22px; }
 }
+
+/* Original AlphaEarth dimensions */
+.raw-dim { border-top: 1px solid var(--line); padding: 4px 0 18px; scroll-margin-top: 70px; }
+.raw-dim h2 { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-top: 16px; }
+.raw-dim h2 .meta { font-weight: 400; }
+.raw-dim h3 { font-size: 14px; margin: 8px 0 6px; }
+.raw-dim > p { margin: 0 0 6px; max-width: 900px; }
+.raw-dim .two { gap: 24px; }
+.raw-dim.focus { border-top: 3px solid var(--blue); }

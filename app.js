@@ -1,6 +1,7 @@
 'use strict';
 // SAEarth concept explorer: a static single-page site. Routes (hash): #<embedding> browse, #<embedding>/<dimension>
-// concept page, #<embedding>/map semantic map, #<embedding>/themes theme maps. Data comes from data/ (relative paths).
+// concept page, #<embedding>/map semantic map, #<embedding>/themes theme maps, #alphaearth/raw[/<band>] the
+// original AlphaEarth dimensions. Data comes from data/ (relative paths).
 
 // One color per joint theme (identity colors with a legend): the paper's blue and red for water and settlements,
 // colorblind-safe Okabe-Ito hues for the rest.
@@ -56,6 +57,15 @@ function load(id) {
   }
   return cache.get(id);
 }
+// Decoder weights linking the 64 original AlphaEarth dimensions (bands A00-A63) and the SAE concepts.
+const RAW_EMB = 'alphaearth';
+let rawLinks = null;
+function loadRaw() {
+  if (!rawLinks) rawLinks = getJSON('data/alphaearth_raw_dims.json');
+  return rawLinks;
+}
+function band(d) { return `A${String(d).padStart(2, '0')}`; }
+function signed(w) { return `${w >= 0 ? '+' : '−'}${Math.abs(w).toFixed(2)}`; }
 
 const SHARE_TIP = "The concept's share of all SAE activation";
 
@@ -65,6 +75,8 @@ function route() {
   const known = ids.includes(parts[0]);
   const emb = known ? parts[0] : ids[0];
   const head = (known ? parts[1] : parts[0]) || '';
+  const sub = known ? parts[2] : parts[1];
+  if (head === 'raw' && emb === RAW_EMB) return { emb, view: 'raw', dim: /^\d+$/.test(sub || '') ? Number(sub) : null };
   const view = head === 'map' ? 'map' : head === 'themes' ? 'themes' : /^\d+$/.test(head) ? 'concept' : 'browse';
   return { emb, view, dim: view === 'concept' ? Number(head) : null };
 }
@@ -73,6 +85,7 @@ function renderHeader(r) {
   document.getElementById('embedding-switch').innerHTML = site.embeddings.map(e =>
     `<button type="button" data-emb="${e.id}" aria-pressed="${e.id === r.emb}">${esc(e.name)}</button>`).join('');
   const views = [['browse', 'Concepts', ''], ['map', 'Semantic map', '/map'], ['themes', 'Theme maps', '/themes']];
+  if (r.emb === RAW_EMB) views.push(['raw', 'Original dimensions', '/raw']);
   document.getElementById('view-nav').innerHTML = views.map(([view, name, suffix]) => {
     const current = r.view === view || (view === 'browse' && r.view === 'concept');
     return `<a href="#${r.emb}${suffix}"${current ? ' aria-current="page"' : ''}>${name}</a>`;
@@ -281,6 +294,9 @@ function renderConcept(emb, data, dim) {
     </div>
     <p class="note">Similarity of the written descriptions.</p>
 
+    ${emb === RAW_EMB ? `<h2>In the original embedding</h2><div id="raw-links"><p class="note">Loading</p></div>
+    <p class="note">The concept's direction in the 64 original AlphaEarth dimensions (its decoder weights), largest first.</p>` : ''}
+
     <h2>Use it in code</h2>
     <pre class="code"><button type="button" class="button copy">Copy</button><code>${esc(snippet(emb, c))}</code></pre>
     <p class="note">Install the <code>saearth</code> package and models from the
@@ -297,10 +313,51 @@ function renderConcept(emb, data, dim) {
     copy.textContent = 'Copied';
     setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
   });
+  if (emb === RAW_EMB) loadRaw().then(raw => {
+    const target = document.getElementById('raw-links');
+    if (target) target.innerHTML = `<div class="links">${raw.concepts[c.dimension].map(([d, w]) => `
+      <a href="#${RAW_EMB}/raw/${d}"><span class="name"><strong>${band(d)}</strong> ${esc(short(raw.dims[d].interpretation))}</span>
+        <span class="num">weight ${signed(w)}</span></a>`).join('')}</div>`;
+  });
   load(o.id).then(od => {
     const target = document.getElementById('cross');
     if (target) target.innerHTML = linkList(o.id, c.similar_other, od.byDim);
   });
+}
+
+// Original AlphaEarth dimensions
+
+function short(text, n = 110) {
+  const first = text.split(/(?<=\.)\s/)[0];
+  return first.length <= n ? first : `${first.slice(0, n).replace(/\s+\S*$/, '')}…`;
+}
+
+function renderRaw(data, raw, focus) {
+  const concepts = list => `<div class="links">${list.map(({ dimension, weight }) => {
+    const c = data.byDim.get(dimension);
+    return `<a href="#${RAW_EMB}/${dimension}"><span class="name">${dot(c.theme)}${esc(c.label)}</span>
+      <span class="num">${signed(weight)}</span></a>`;
+  }).join('')}</div>`;
+  app.innerHTML = `
+  <div class="view-head">
+    <div><h1>Original AlphaEarth dimensions</h1>
+      <p>The 64 dimensions of the AlphaEarth embedding (bands A00–A63) and the SAE concepts that point most strongly along
+      each one. A concept's weight on a dimension is its decoder weight: positive concepts raise the dimension, negative
+      concepts lower it. Each dimension also has a description written by the same agent, scored with the same test F1.</p></div>
+  </div>
+  <div class="raw-list">${raw.dims.map(d => `
+    <section class="raw-dim" id="raw-${d.dimension}">
+      <h2>${band(d.dimension)} <span class="meta"><span>test F1 ${f1(d.test_f1)}</span>${d.faithful ? '<span class="badge">Faithful</span>' : ''}</span></h2>
+      <p>${esc(d.interpretation)}</p>
+      <div class="two">
+        <section><h3>Positive concepts</h3>${concepts(d.top_concepts)}</section>
+        <section><h3>Negative concepts</h3>${concepts(d.bottom_concepts)}</section>
+      </div>
+    </section>`).join('')}</div>`;
+  if (focus !== null) {
+    const target = document.getElementById(`raw-${focus}`);
+    if (target) { target.classList.add('focus'); requestAnimationFrame(() => target.scrollIntoView()); }
+  }
 }
 
 // Semantic map
@@ -407,7 +464,12 @@ async function render() {
   try {
     const data = await load(r.emb);
     if (location.hash !== hash) return;
-    if (r.view === 'concept') renderConcept(r.emb, data, r.dim);
+    if (r.view === 'raw') {
+      const raw = await loadRaw();
+      if (location.hash !== hash) return;
+      renderRaw(data, raw, r.dim);
+      if (r.dim !== null) return;
+    } else if (r.view === 'concept') renderConcept(r.emb, data, r.dim);
     else if (r.view === 'map') renderMap(r.emb, data);
     else if (r.view === 'themes') renderThemes(r.emb, data);
     else renderBrowse(r.emb, data);
@@ -421,7 +483,7 @@ document.getElementById('embedding-switch').addEventListener('click', ev => {
   const button = ev.target.closest('button[data-emb]');
   if (!button) return;
   const r = route();
-  const suffix = r.view === 'map' ? '/map' : r.view === 'themes' ? '/themes' : '';
+  const suffix = r.view === 'map' ? '/map' : r.view === 'themes' ? '/themes' : r.view === 'raw' && button.dataset.emb === RAW_EMB ? '/raw' : '';
   state.shown = PAGE;
   scrollMemory[button.dataset.emb] = 0;
   location.hash = `#${button.dataset.emb}${suffix}`;
