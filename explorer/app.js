@@ -81,6 +81,8 @@ function band(d) { return `A${String(d).padStart(2, '0')}`; }
 function signed(w) { return `${w >= 0 ? '+' : '−'}${Math.abs(w).toFixed(2)}`; }
 
 const SHARE_TIP = "The concept's share of all SAE activation";
+const F1_TIP = "Fidelity on 100 held-out locations: F1 of an LLM annotator's image-by-image predictions of whether the concept is active (top third of its activations) or inactive";
+const faithfulTip = () => `Test F1 ≥ ${site.faithful_f1}`;
 
 function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -147,8 +149,8 @@ function renderBrowse(emb, data) {
       </div>
       <div class="stats">
         <div class="stat"><strong>${number.format(s.n)}</strong><span>concepts</span></div>
-        <div class="stat"><strong>${f1(s.median)}</strong><span>median test F1</span></div>
-        <div class="stat"><strong>${(s.faithful * 100).toFixed(1)}%</strong><span>faithful<br>(test F1 ≥ ${site.faithful_f1})</span></div>
+        <div class="stat"><strong>${f1(s.median)}</strong><span><span class="hint" data-tip="${F1_TIP}">median test F1</span></span></div>
+        <div class="stat"><strong>${(s.faithful * 100).toFixed(1)}%</strong><span><span class="hint" data-tip="${faithfulTip()}">faithful</span></span></div>
       </div>
       <div class="filters">
         <label>Search<input type="search" id="q" placeholder="Words or a dimension number" autocomplete="off"></label>
@@ -156,7 +158,7 @@ function renderBrowse(emb, data) {
           option(t.name, t.name, state.theme === t.name)).join('')}</select></label>
         <label>Matryoshka level<select id="level">${option('all', 'All levels', state.level === 'all')}${[1, 2, 3, 4].map(l =>
           option(String(l), `Level ${l} (dimensions ${LEVELS[l]})`, state.level === String(l))).join('')}</select></label>
-        <label class="check"><input type="checkbox" id="faithful"${state.faithful ? ' checked' : ''}> Faithful only (test F1 ≥ ${site.faithful_f1})</label>
+        <label class="check"><input type="checkbox" id="faithful"${state.faithful ? ' checked' : ''}> <span class="hint" data-tip="${faithfulTip()}">Faithful</span> only</label>
         <label>Sort by<select id="sort">${option('share', 'Activation share, highest first', state.sort === 'share')}${option('f1',
           'Test F1, highest first', state.sort === 'f1')}${option('dimension', 'Dimension', state.sort === 'dimension')}</select></label>
         ${data.hierarchy ? `<label class="check"><input type="checkbox" id="group"${state.group ? ' checked' : ''}> Group by Matryoshka parent</label>` : ''}
@@ -340,8 +342,8 @@ function renderConcept(emb, data, dim) {
       <div><dt>Dimension</dt><dd>${c.dimension}</dd></div>
       <div><dt>Matryoshka level</dt><dd>L${c.level} (${LEVELS[c.level]})</dd></div>
       <div><dt>Theme</dt><dd>${dot(c.theme)}${esc(c.theme)}</dd></div>
-      <div><dt>Test F1</dt><dd>${f1(c.test_f1)}</dd></div>
-      <div><dt>Faithful (test F1 ≥ ${site.faithful_f1})</dt><dd>${c.faithful ? '<span class="badge">Yes</span>' : 'No'}</dd></div>
+      <div><dt><span class="hint" data-tip="${F1_TIP}">Test F1</span></dt><dd>${f1(c.test_f1)}</dd></div>
+      <div><dt><span class="hint" data-tip="${faithfulTip()}">Faithful</span></dt><dd>${c.faithful ? '<span class="badge">Yes</span>' : 'No'}</dd></div>
       <div><dt><span class="hint" data-tip="${SHARE_TIP}">Activation share</span></dt><dd>${pct(c.activation_share)}</dd></div>
     </dl>
     <p class="interpretation">${esc(c.interpretation)}</p>
@@ -589,7 +591,7 @@ function renderThemes(emb, data) {
     const s = t.summary[emb];
     return `<section class="theme-card">
       <h3>${dot(t.name)}${esc(t.name)}</h3>
-      <p class="meta"><span>${number.format(s.concepts)} concepts</span><span>${number.format(s.faithful)} faithful</span>
+      <p class="meta"><span>${number.format(s.concepts)} concepts</span><span>${number.format(s.faithful)} <span class="hint" data-tip="${faithfulTip()}">faithful</span></span>
         <span>${pct(s.activation_share)} of all activation</span></p>
       <img src="${t.maps[emb].src}" alt="World map of the ${esc(t.name)} theme" loading="lazy">
       <p class="note"><button type="button" class="button" data-theme="${esc(t.name)}">Browse these concepts</button></p>
