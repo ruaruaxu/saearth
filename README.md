@@ -112,9 +112,17 @@ describes the full method.
 
 ## Apply SAEarth to your own embeddings
 
-[`notebooks/apply_to_new_embeddings.ipynb`](https://github.com/ruaruaxu/saearth/blob/main/notebooks/apply_to_new_embeddings.ipynb) runs
-both steps end to end on a sample drawn from Earth Engine, with the method, M and K set in
-one cell. Install the extra dependencies first:
+The released models already encode AlphaEarth and TESSERA embeddings of any location (see
+[Quickstart](https://github.com/ruaruaxu/saearth#quickstart)). This section is for training
+a new decomposition, for example on another Earth embedding, on one region, or with other
+settings, and letting the agent describe its dimensions.
+
+[`notebooks/apply_to_new_embeddings.ipynb`](https://github.com/ruaruaxu/saearth/blob/main/notebooks/apply_to_new_embeddings.ipynb)
+walks through both steps on an example: it samples 20,000 AlphaEarth pixels in northern
+California for 2023, trains a new SAE with 128 dimensions, and interprets three of them.
+Replace the sample with your own embeddings and choose the method, M (dimensions) and K
+(active dimensions per embedding) in one cell. Step 2 needs Earth Engine for the images and
+an OpenAI API key for the agent:
 
 ```bash
 pip install "saearth[interpret,notebooks]"
