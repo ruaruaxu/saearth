@@ -1,19 +1,16 @@
 # SAEarth: Interpreting Earth Embeddings with Sparse Representations and LLM Agents
 
-[![PyPI](https://img.shields.io/pypi/v/saearth)](https://pypi.org/project/saearth/)
-[![Python](https://img.shields.io/badge/python-%E2%89%A53.10-blue)](https://pypi.org/project/saearth/)
-[![License](https://img.shields.io/badge/license-MIT%20%7C%20CC%20BY%20%7C%20CC%20BY--SA-green)](https://github.com/ruaruaxu/saearth/blob/main/LICENSE)
-[![Concept Explorer](https://img.shields.io/badge/Concept%20Explorer-saearth.wenruixu.com-blue)](https://saearth.wenruixu.com)
-
-[**Concept Explorer**](https://saearth.wenruixu.com): browse every interpreted concept with example images and maps ·
-[**PyPI**](https://pypi.org/project/saearth/): `pip install saearth` ·
-**Paper**: arXiv link coming soon
+[![Website](https://img.shields.io/badge/Website-Concept%20Explorer-blue)](https://saearth.wenruixu.com)
+[![Python package](https://img.shields.io/pypi/v/saearth?label=Python%20package)](https://pypi.org/project/saearth/)
+[![Paper](https://img.shields.io/badge/Paper-arXiv%20coming%20soon-lightgrey)](https://github.com/ruaruaxu/saearth#citation)
 
 SAEarth turns a dense Earth embedding into a sparse representation whose dimensions are
 described in natural language and validated on held-out locations. We release this
 representation for the AlphaEarth and TESSERA embeddings: the trained models, a
 description of every interpreted dimension with its held-out fidelity, and the code to
 apply the method to other embeddings.
+The [Concept Explorer](https://saearth.wenruixu.com) website shows every interpreted
+dimension with example images and a map of where it is active.
 
 <p align="center"><img src="https://raw.githubusercontent.com/ruaruaxu/saearth/main/assets/framework.png" width="560" alt="SAEarth in two steps: sparse decomposition and agentic interpretation"></p>
 
