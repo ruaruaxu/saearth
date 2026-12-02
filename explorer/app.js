@@ -21,8 +21,11 @@ const app = document.getElementById('app');
 const tooltip = document.getElementById('tooltip');
 const number = new Intl.NumberFormat('en-US');
 const cache = new Map();
-const state = { q: '', theme: 'all', level: 'all', faithful: false, sort: 'share', layout: 'grid', shown: PAGE };
-const mapState = { q: '', theme: null };
+const state = { q: '', theme: 'all', level: 'all', faithful: false, sort: 'share', layout: 'grid', shown: PAGE, group: false };
+const mapState = { q: '', theme: null, color: 'theme' };
+const expanded = new Set();  // parents opened in the grouped list
+const LEVEL_COLORS = { 1: '#2B6CB0', 2: '#5F93CC', 3: '#94B6DE', 4: '#C3D4EA' };  // gray-blue ramp, coarsest darkest
+const LEVEL_RADIUS = { 1: 7, 2: 5.5, 3: 4.5, 4: 3.5 };
 const scrollMemory = {};
 let site = null;
 let lastRoute = null;
@@ -50,9 +53,13 @@ async function getJSON(path) {
 }
 function load(id) {
   if (!cache.has(id)) {
-    cache.set(id, getJSON(embedding(id).data).then(d => {
-      for (const c of d.concepts) c.text = `${c.label} ${c.interpretation}`.toLowerCase();
-      return { concepts: d.concepts, byDim: new Map(d.concepts.map(c => [c.dimension, c])) };
+    const hier = id === 'alphaearth' ? getJSON('data/alphaearth_hierarchy.json') : Promise.resolve(null);
+    cache.set(id, Promise.all([getJSON(embedding(id).data), hier]).then(([d, h]) => {
+      for (const c of d.concepts) {
+        c.text = `${c.label} ${c.interpretation}`.toLowerCase();
+        if (h) Object.assign(c, h.concepts[c.dimension]);
+      }
+      return { concepts: d.concepts, byDim: new Map(d.concepts.map(c => [c.dimension, c])), hierarchy: Boolean(h) };
     }));
   }
   return cache.get(id);
@@ -146,6 +153,7 @@ function renderBrowse(emb, data) {
         <label class="check"><input type="checkbox" id="faithful"${state.faithful ? ' checked' : ''}> Faithful only (test F1 ≥ ${site.faithful_f1})</label>
         <label>Sort by<select id="sort">${option('share', 'Activation share, highest first', state.sort === 'share')}${option('f1',
           'Test F1, highest first', state.sort === 'f1')}${option('dimension', 'Dimension', state.sort === 'dimension')}</select></label>
+        ${data.hierarchy ? `<label class="check"><input type="checkbox" id="group"${state.group ? ' checked' : ''}> Group by Matryoshka parent</label>` : ''}
       </div>
       <div class="use-code">
         <div class="use-code-head"><strong>Use our code!</strong><button type="button" class="button copy">Copy</button></div>
@@ -173,6 +181,15 @@ function renderBrowse(emb, data) {
     document.getElementById(id).addEventListener('change', ev => { state[id] = ev.target.value; update(); });
   }
   document.getElementById('faithful').addEventListener('change', ev => { state.faithful = ev.target.checked; update(); });
+  const group = document.getElementById('group');
+  if (group) group.addEventListener('change', ev => {
+    state.group = ev.target.checked;
+    if (state.group) {
+      state.layout = 'list';
+      for (const b of app.querySelectorAll('.layout-toggle button')) b.setAttribute('aria-pressed', String(b.dataset.layout === 'list'));
+    }
+    update();
+  });
   const copy = app.querySelector('.use-code .copy');
   copy.addEventListener('click', async () => {
     await navigator.clipboard.writeText(app.querySelector('.use-code code').textContent);
@@ -183,37 +200,85 @@ function renderBrowse(emb, data) {
     const button = ev.target.closest('button[data-layout]');
     if (!button) return;
     state.layout = button.dataset.layout;
+    state.group = false;
+    const group = document.getElementById('group');
+    if (group) group.checked = false;
     for (const b of app.querySelectorAll('.layout-toggle button')) b.setAttribute('aria-pressed', String(b === button));
     renderResults(emb, data);
   });
   renderResults(emb, data);
 }
 
+// The filtered concepts nested under their nearest filtered ancestor; children of closed parents are hidden.
+function grouped(list, byDim) {
+  const kept = new Set(list.map(c => c.dimension));
+  const kids = new Map();
+  const roots = [];
+  for (const c of list) {
+    let p = c.parent;
+    while (p != null && !kept.has(p)) p = byDim.get(p).parent;
+    if (p == null) roots.push(c);
+    else (kids.get(p) || kids.set(p, []).get(p)).push(c);
+  }
+  const out = [];
+  const walk = (c, depth) => {
+    const children = kids.get(c.dimension) || [];
+    out.push({ c, depth, children: children.length });
+    if (expanded.has(c.dimension)) for (const k of children) walk(k, depth + 1);
+  };
+  for (const r of roots) walk(r, 0);
+  return out;
+}
+
+function rowHTML(emb, c, byDim, nested = false) {
+  const thumb = c.examples.length ? `<img src="${c.examples[0].src}" alt="" loading="lazy" width="128" height="128">` : '<img alt="">';
+  const parent = c.parent != null ? byDim.get(c.parent) : null;
+  const family = c.children_total === undefined ? '' :
+    `<span class="meta sub">${parent && !nested ? `<span>Parent: ${esc(parent.label)}</span>` : ''}${c.children.length ? `<span>${c.children.length} ${c.children.length === 1 ? 'child' : 'children'}</span>` : ''}</span>`;
+  return `<a class="row" href="#${emb}/${c.dimension}">${thumb}
+    <span><span class="label">${esc(c.label)}</span><span class="meta"><span>Dimension ${c.dimension}</span><span>L${c.level}</span>
+      <span>${dot(c.theme)}${esc(c.theme)}</span></span>${family}</span>
+    <span class="numbers">Test F1 ${f1(c.test_f1)}<br><span class="hint" title="${SHARE_TIP}">Share</span> ${pct(c.activation_share)}</span></a>`;
+}
+
 function renderResults(emb, data) {
   const list = filtered(data);
-  const shown = list.slice(0, state.shown);
-  document.getElementById('count').textContent =
-    `Showing ${number.format(shown.length)} of ${number.format(list.length)} concepts` +
-    (list.length < data.concepts.length ? ` (${number.format(data.concepts.length)} in total)` : '');
+  const tree = state.group && data.hierarchy;
+  const nodes = tree ? grouped(list, data.byDim) : null;
+  const total = tree ? nodes.length : list.length;
+  const shown = (tree ? nodes : list).slice(0, state.shown);
+  document.getElementById('count').textContent = tree
+    ? `${number.format(list.length)} concepts under their Matryoshka parents; open a parent to see its children`
+    : `Showing ${number.format(shown.length)} of ${number.format(list.length)} concepts` +
+      (list.length < data.concepts.length ? ` (${number.format(data.concepts.length)} in total)` : '');
   const thumb = c => c.examples.length ? `<img src="${c.examples[0].src}" alt="" loading="lazy" width="128" height="128">` : '<img alt="">';
-  const items = state.layout === 'grid'
+  const items = tree
+    ? `<div class="list">${shown.map(({ c, depth, children }) => `
+        <div class="trow${depth ? ' nested' : ''}" style="--depth:${depth}">${children
+          ? `<button type="button" class="twist" data-dim="${c.dimension}" aria-expanded="${expanded.has(c.dimension)}"
+              title="${expanded.has(c.dimension) ? 'Hide' : 'Show'} ${children} ${children === 1 ? 'child' : 'children'}">${expanded.has(c.dimension) ? '▾' : '▸'}<small>${children}</small></button>`
+          : '<span></span>'}${rowHTML(emb, c, data.byDim, true)}</div>`).join('')}</div>`
+    : state.layout === 'grid'
     ? `<div class="grid">${shown.map(c => `
         <a class="card" href="#${emb}/${c.dimension}">${thumb(c)}
           <div class="body"><span class="label">${esc(c.label)}</span>
             <span class="meta"><span>Dimension ${c.dimension}</span><span>L${c.level}</span><span>Test F1 ${f1(c.test_f1)}</span></span>
             <span class="meta"><span>${dot(c.theme)}${esc(c.theme)}</span></span></div></a>`).join('')}</div>`
-    : `<div class="list">${shown.map(c => `
-        <a class="row" href="#${emb}/${c.dimension}">${thumb(c)}
-          <span><span class="label">${esc(c.label)}</span><span class="meta"><span>Dimension ${c.dimension}</span><span>L${c.level}</span>
-            <span>${dot(c.theme)}${esc(c.theme)}</span></span></span>
-          <span class="numbers">Test F1 ${f1(c.test_f1)}<br><span class="hint" title="${SHARE_TIP}">Share</span> ${pct(c.activation_share)}</span></a>`).join('')}</div>`;
-  const more = list.length > shown.length ? `<button type="button" class="button more" id="more">Show more</button>` : '';
+    : `<div class="list">${shown.map(c => rowHTML(emb, c, data.byDim)).join('')}</div>`;
+  const more = total > shown.length ? `<button type="button" class="button more" id="more">Show more</button>` : '';
   const empty = list.length ? '' : '<p class="empty">No concepts match these filters.</p>';
   const results = document.getElementById('results');
   results.innerHTML = items + more + empty;
   if (more) {
     document.getElementById('more').addEventListener('click', () => { state.shown += PAGE; renderResults(emb, data); });
   }
+  if (tree && list.length) results.querySelector('.list').addEventListener('click', ev => {
+    const button = ev.target.closest('.twist');
+    if (!button) return;
+    const d = Number(button.dataset.dim);
+    if (expanded.has(d)) expanded.delete(d); else expanded.add(d);
+    renderResults(emb, data);
+  });
 }
 
 // Concept page
@@ -292,8 +357,10 @@ function renderConcept(emb, data, dim) {
     </div>
     <p class="note">Similarity of the written descriptions.</p>
 
+    ${data.hierarchy ? hierarchySection(emb, c, data.byDim) : ''}
+
     ${emb === RAW_EMB ? `<h2>In the original embedding</h2><div id="raw-links"><p class="note">Loading</p></div>
-    <p class="note">The concept's direction in the 64 original AlphaEarth dimensions (its decoder weights), largest first.</p>` : ''}
+    <p class="note">The concept's direction in the 64 original AlphaEarth dimensions (its decoder weights), largest first: blue raises the dimension, red lowers it.</p>` : ''}
 
     <h2>Use it in code</h2>
     <pre class="code"><button type="button" class="button copy">Copy</button><code>${esc(snippet(emb, c))}</code></pre>
@@ -313,9 +380,12 @@ function renderConcept(emb, data, dim) {
   });
   if (emb === RAW_EMB) loadRaw().then(raw => {
     const target = document.getElementById('raw-links');
-    if (target) target.innerHTML = `<div class="links">${raw.concepts[c.dimension].map(([d, w]) => `
-      <a href="#${RAW_EMB}/raw/${d}"><span class="name"><strong>${band(d)}</strong> ${esc(short(raw.dims[d].interpretation))}</span>
-        <span class="num">weight ${signed(w)}</span></a>`).join('')}</div>`;
+    const rows = raw.concepts[c.dimension];
+    const max = Math.max(...rows.map(([, w]) => Math.abs(w)));
+    if (target) target.innerHTML = `<div class="bars">${rows.map(([d, w]) => `
+      <a href="#${RAW_EMB}/raw/${d}"><strong class="band">${band(d)}</strong>
+        <span class="wbar"><i class="${w >= 0 ? 'pos' : 'neg'}" style="width:${(100 * Math.abs(w) / max).toFixed(0)}%"></i></span>
+        <span class="num">${signed(w)}</span></a>`).join('')}</div>`;
   });
   load(o.id).then(od => {
     const target = document.getElementById('cross');
@@ -323,38 +393,65 @@ function renderConcept(emb, data, dim) {
   });
 }
 
-// Original AlphaEarth dimensions
+// Matryoshka hierarchy
 
-function short(text, n = 110) {
-  const first = text.split(/(?<=\.)\s/)[0];
-  return first.length <= n ? first : `${first.slice(0, n).replace(/\s+\S*$/, '')}…`;
+function mini(emb, c, note) {
+  const img = c.examples.length ? `<img src="${c.examples[0].src}" alt="" loading="lazy" width="128" height="128">` : '<img alt="">';
+  return `<a class="mini" href="#${emb}/${c.dimension}">${img}<span><span class="label">${esc(c.label)}</span>
+    <span class="meta"><span>L${c.level}</span><span>Dimension ${c.dimension}</span>${note ? `<span>${note}</span>` : ''}</span></span></a>`;
 }
 
+function hierarchySection(emb, c, byDim) {
+  const parent = c.parent != null ? byDim.get(c.parent) : null;
+  const kids = c.children.map(([d, s]) => mini(emb, byDim.get(d), `co-active ${pct(s)}`)).join('');
+  return `<h2>Matryoshka hierarchy</h2>
+    <div class="hier">
+      <section><h3>Parent</h3>${parent ? mini(emb, parent, `co-active ${pct(c.containment)}`) : '<p class="note">Level 1 concepts have no parent.</p>'}</section>
+      <section><h3>Children${c.children.length ? ` (${c.children.length})` : ''}</h3>${kids ? `<div class="minis">${kids}</div>` : '<p class="note">No interpreted concept has this one as its parent.</p>'}${c.children_total > c.children.length ? `<p class="note">Plus ${c.children_total - c.children.length} child ${c.children_total - c.children.length === 1 ? 'dimension' : 'dimensions'} without an interpretation.</p>` : ''}</section>
+    </div>
+    <p class="note">A concept's parent is the earlier-level concept most often active on the same location-years. Co-active is
+      the share of the child's active location-years on which the parent is also active.</p>`;
+}
+
+// Original AlphaEarth dimensions
+
 function renderRaw(data, raw, focus) {
-  const concepts = list => `<div class="links">${list.map(({ dimension, weight }) => {
+  const thumb = (c, cls) => c.examples.length ? `<img class="${cls}" src="${c.examples[0].src}" alt="" loading="lazy" width="128" height="128" title="${esc(c.label)}">` : '';
+  const node = ({ dimension, weight }, max) => {
     const c = data.byDim.get(dimension);
-    return `<a href="#${RAW_EMB}/${dimension}"><span class="name">${dot(c.theme)}${esc(c.label)}</span>
-      <span class="num">${signed(weight)}</span></a>`;
-  }).join('')}</div>`;
+    const kids = c.children.map(([d, s]) => mini(RAW_EMB, data.byDim.get(d), `co-active ${pct(s)}`)).join('');
+    return `<details class="cnode"><summary>${thumb(c, 'tiny')}<span class="name">${dot(c.theme)}${esc(c.label)}</span>
+        <span class="wbar"><i class="${weight >= 0 ? 'pos' : 'neg'}" style="width:${(100 * Math.abs(weight) / max).toFixed(0)}%"></i></span>
+        <span class="num">${signed(weight)}</span></summary>
+      <div class="cnode-body"><p class="meta"><a href="#${RAW_EMB}/${dimension}">Open concept ${dimension}</a><span>L${c.level}</span>
+        <span>test F1 ${f1(c.test_f1)}</span><span>${c.children.length} Matryoshka ${c.children.length === 1 ? 'child' : 'children'}</span></p>
+        ${kids ? `<div class="minis">${kids}</div>` : ''}</div></details>`;
+  };
   app.innerHTML = `
   <div class="view-head">
     <div><h1>Original AlphaEarth dimensions</h1>
-      <p>The 64 dimensions of the AlphaEarth embedding (bands A00–A63) and the SAE concepts that point most strongly along
-      each one. A concept's weight on a dimension is its decoder weight: positive concepts raise the dimension, negative
-      concepts lower it. Each dimension also has a description written by the same agent, scored with the same test F1.</p></div>
+      <p>Each of the 64 dimensions of the AlphaEarth embedding (bands A00–A63) mixes concepts from several themes; the SAE
+      separates them. Open a dimension to see the concepts whose direction raises (blue) or lowers (red) it most, by
+      decoder weight, then open a concept to see its Matryoshka children.</p></div>
   </div>
-  <div class="raw-list">${raw.dims.map(d => `
-    <section class="raw-dim" id="raw-${d.dimension}">
-      <h2>${band(d.dimension)} <span class="meta"><span>test F1 ${f1(d.test_f1)}</span>${d.faithful ? '<span class="badge">Faithful</span>' : ''}</span></h2>
-      <p>${esc(d.interpretation)}</p>
-      <div class="two">
-        <section><h3>Positive concepts</h3>${concepts(d.top_concepts)}</section>
-        <section><h3>Negative concepts</h3>${concepts(d.bottom_concepts)}</section>
+  <div class="raw-tree">${raw.dims.map(d => {
+    const all = [...d.top_concepts, ...d.bottom_concepts];
+    const max = Math.max(...all.map(x => Math.abs(x.weight)));
+    const themes = [...new Set(all.map(x => data.byDim.get(x.dimension).theme))];
+    return `
+    <details class="rdim" id="raw-${d.dimension}"${focus === d.dimension ? ' open' : ''}>
+      <summary><strong class="band">${band(d.dimension)}</strong>
+        <span class="strip">${d.top_concepts.slice(0, 4).map(x => thumb(data.byDim.get(x.dimension), 'tiny pos')).join('')}<span class="gap"></span>${d.bottom_concepts.slice(0, 4).map(x => thumb(data.byDim.get(x.dimension), 'tiny neg')).join('')}</span>
+        <span class="mix" title="${themes.map(esc).join(', ')}">${themes.map(dot).join('')} ${themes.length} themes</span></summary>
+      <div class="two rdim-body">
+        <section><h3>Concepts that raise ${band(d.dimension)}</h3>${d.top_concepts.map(x => node(x, max)).join('')}</section>
+        <section><h3>Concepts that lower ${band(d.dimension)}</h3>${d.bottom_concepts.map(x => node(x, max)).join('')}</section>
       </div>
-    </section>`).join('')}</div>`;
+    </details>`;
+  }).join('')}</div>`;
   if (focus !== null) {
     const target = document.getElementById(`raw-${focus}`);
-    if (target) { target.classList.add('focus'); requestAnimationFrame(() => target.scrollIntoView()); }
+    if (target) requestAnimationFrame(() => target.scrollIntoView());
   }
 }
 
@@ -368,13 +465,23 @@ function renderMap(emb, data) {
     <div><h1>Semantic map of ${esc(e.name)} concepts</h1>
       <p>Concepts with similar descriptions sit close together. Colors mark the themes; select a theme to highlight it,
       and select a point to open the concept.</p></div>
-    <input type="search" class="map-search" id="map-q" placeholder="Highlight by words" autocomplete="off">
+    <div class="map-tools">
+      <div class="layout-toggle" role="group" aria-label="Color by"><span>Color by</span>
+        <button type="button" data-color="theme" aria-pressed="${mapState.color === 'theme'}">Theme</button>
+        <button type="button" data-color="level" aria-pressed="${mapState.color === 'level'}">Matryoshka level</button></div>
+      <input type="search" class="map-search" id="map-q" placeholder="Highlight by words" autocomplete="off">
+    </div>
   </div>
-  <div class="theme-legend" role="group" aria-label="Themes">${site.themes.map(t =>
-    `<button type="button" data-theme="${esc(t.name)}" aria-pressed="${mapState.theme === t.name}">${dot(t.name)}${esc(t.name)}</button>`).join('')}</div>
+  ${mapState.color === 'level'
+    ? `<div class="theme-legend" aria-label="Levels">${[1, 2, 3, 4].map(l =>
+      `<span class="chip"><i class="dot" style="background:${LEVEL_COLORS[l]};width:${2 * LEVEL_RADIUS[l]}px;height:${2 * LEVEL_RADIUS[l]}px"></i>L${l} (dimensions ${LEVELS[l]})</span>`).join('')}</div>`
+    : `<div class="theme-legend" role="group" aria-label="Themes">${site.themes.map(t =>
+      `<button type="button" data-theme="${esc(t.name)}" aria-pressed="${mapState.theme === t.name}">${dot(t.name)}${esc(t.name)}</button>`).join('')}</div>`}
+  ${data.hierarchy ? '<p class="note">Point at a concept to draw lines to its Matryoshka parent (black) and children (blue).</p>' : ''}
   <svg class="scatter" viewBox="0 0 ${W} ${H}" role="img" aria-label="Semantic map of ${esc(e.name)} concepts">
     <rect width="${W}" height="${H}" fill="#FFFFFF"></rect>
-    ${data.concepts.map(c => `<circle data-dim="${c.dimension}" cx="${(P + c.x * (W - 2 * P)).toFixed(1)}" cy="${(P + (1 - c.y) * (H - 2 * P)).toFixed(1)}" r="5" fill="${THEME_COLORS[c.theme]}"></circle>`).join('')}
+    <g class="edges"></g>
+    ${data.concepts.slice().sort((a, b) => mapState.color === 'level' ? b.level - a.level : 0).map(c => `<circle data-dim="${c.dimension}" cx="${(P + c.x * (W - 2 * P)).toFixed(1)}" cy="${(P + (1 - c.y) * (H - 2 * P)).toFixed(1)}" r="${mapState.color === 'level' ? LEVEL_RADIUS[c.level] : 5}" fill="${mapState.color === 'level' ? LEVEL_COLORS[c.level] : THEME_COLORS[c.theme]}"></circle>`).join('')}
   </svg>`;
   const svg = app.querySelector('svg');
   const circles = [...svg.querySelectorAll('circle')];
@@ -390,6 +497,21 @@ function renderMap(emb, data) {
   const q = document.getElementById('map-q');
   q.value = mapState.q;
   q.addEventListener('input', () => { mapState.q = q.value; highlight(); });
+  app.querySelector('.map-tools .layout-toggle').addEventListener('click', ev => {
+    const button = ev.target.closest('button[data-color]');
+    if (!button || button.dataset.color === mapState.color) return;
+    mapState.color = button.dataset.color;
+    mapState.theme = null;
+    renderMap(emb, data);
+  });
+  const edges = svg.querySelector('.edges');
+  const position = d => { const el = svg.querySelector(`circle[data-dim="${d}"]`); return [el.getAttribute('cx'), el.getAttribute('cy')]; };
+  const drawEdges = c => {
+    if (!data.hierarchy || !c) { edges.innerHTML = ''; return; }
+    const [x, y] = position(c.dimension);
+    const line = (d, cls) => { const [x2, y2] = position(d); return `<line class="${cls}" x1="${x}" y1="${y}" x2="${x2}" y2="${y2}"></line>`; };
+    edges.innerHTML = c.children.map(([d]) => line(d, 'child')).join('') + (c.parent != null ? line(c.parent, 'parent') : '');
+  };
   app.querySelector('.theme-legend').addEventListener('click', ev => {
     const button = ev.target.closest('button[data-theme]');
     if (!button) return;
@@ -399,16 +521,18 @@ function renderMap(emb, data) {
   });
   svg.addEventListener('pointermove', ev => {
     const circle = ev.target.closest('circle');
-    if (!circle) { hideTooltip(); return; }
+    if (!circle) { hideTooltip(); drawEdges(null); return; }
     const c = data.byDim.get(Number(circle.dataset.dim));
-    tooltip.innerHTML = `<strong>${esc(c.label)}</strong><br>Dimension ${c.dimension}, test F1 ${f1(c.test_f1)}<br>${dot(c.theme)}${esc(c.theme)}`;
+    drawEdges(c);
+    const family = c.children_total === undefined ? '' : `<br>${c.parent != null ? `Parent: ${esc(data.byDim.get(c.parent).label)}<br>` : ''}${c.children.length} ${c.children.length === 1 ? 'child' : 'children'}`;
+    tooltip.innerHTML = `<strong>${esc(c.label)}</strong><br>Dimension ${c.dimension}, L${c.level}, test F1 ${f1(c.test_f1)}<br>${dot(c.theme)}${esc(c.theme)}${family}`;
     tooltip.hidden = false;
     const x = Math.min(ev.clientX + 14, window.innerWidth - tooltip.offsetWidth - 8);
     const y = Math.min(ev.clientY + 14, window.innerHeight - tooltip.offsetHeight - 8);
     tooltip.style.left = `${x}px`;
     tooltip.style.top = `${y}px`;
   });
-  svg.addEventListener('pointerleave', hideTooltip);
+  svg.addEventListener('pointerleave', () => { hideTooltip(); drawEdges(null); });
   svg.addEventListener('click', ev => {
     const circle = ev.target.closest('circle');
     if (circle) location.hash = `#${emb}/${circle.dataset.dim}`;
