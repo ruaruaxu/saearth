@@ -50,7 +50,7 @@ Each interpretation table has one row per dimension:
 ## Quickstart
 
 ```bash
-pip install git+https://github.com/ruaruaxu/saearth.git
+pip install saearth
 ```
 
 The package includes the released models and interpretation tables. To change the code,
