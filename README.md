@@ -4,13 +4,7 @@
 [![Python package](https://img.shields.io/pypi/v/saearth?label=Python%20package)](https://pypi.org/project/saearth/)
 [![Paper](https://img.shields.io/badge/Paper-arXiv%20coming%20soon-lightgrey)](https://github.com/ruaruaxu/saearth#citation)
 
-SAEarth turns a dense Earth embedding into a sparse representation whose dimensions are
-described in natural language and validated on held-out locations. We release this
-representation for the AlphaEarth and TESSERA embeddings: the trained models, a
-description of every interpreted dimension with its held-out fidelity, and the code to
-apply the method to other embeddings.
-The [Concept Explorer](https://saearth.wenruixu.com) website shows every interpreted
-dimension with example images and a map of where it is active.
+Earth embeddings encode rich geospatial information, but their dimensions are not interpretable, hampering applications in mapping and change monitoring. Here, we translate Earth embeddings into interpretable, sparse representations by (1) training a sparse autoencoder on the embeddings and (2) developing an agentic approach to describe each sparse dimension from satellite imagery (e.g., fields crossed by "dark, winding hedgerows"). We show, on two widely used Earth embeddings (AlphaEarth and TESSERA), that our sparse representations are both interpretable and information-preserving: our natural-language descriptions accurately describe the sparse dimensions, and the representations largely preserve the information in the original embeddings with only slight decreases in downstream performance. Both steps of our pipeline improve on natural alternatives: sparse representations are more interpretable than the original embeddings or dense representations, and our agentic approach produces more accurate descriptions than alternative approaches. Finally, our sparse representations yield interpretable insights in real-world applications, including wealth prediction and conflict monitoring. We release our representations, interpretations and code at [https://github.com/ruaruaxu/saearth](https://github.com/ruaruaxu/saearth), with an interactive concept explorer at [https://saearth.wenruixu.com](https://saearth.wenruixu.com).
 
 <p align="center"><img src="https://raw.githubusercontent.com/ruaruaxu/saearth/main/assets/framework.png" width="560" alt="SAEarth in two steps: sparse decomposition and agentic interpretation"></p>
 
@@ -28,11 +22,9 @@ dimension with example images and a map of where it is active.
 
 | | AlphaEarth | TESSERA |
 |---|---|---|
-| Sparse autoencoder (2,048 dimensions, about 4 active) | `saearth/models/alphaearth/sae.npz` | `saearth/models/tessera/sae.npz` |
-| k-means (2,048 clusters, one active) | `saearth/models/alphaearth/kmeans.npz` | `saearth/models/tessera/kmeans.npz` |
-| Interpreted dimensions | 1,790 (`saearth/interpretations/alphaearth_sae.csv`) | 1,719 (`saearth/interpretations/tessera_sae.csv`) |
-| Median held-out test F1 | 0.839 | 0.817 |
-| Faithful (test F1 ≥ 0.69) | 96.4% | 92.7% |
+| SAE (2,048 dimensions, ~4 active) | `saearth/models/alphaearth/sae.npz` | `saearth/models/tessera/sae.npz` |
+| k-means (2,048 clusters) | `saearth/models/alphaearth/kmeans.npz` | `saearth/models/tessera/kmeans.npz` |
+| Interpretations | `saearth/interpretations/alphaearth_sae.csv` (1,790 dimensions) | `saearth/interpretations/tessera_sae.csv` (1,719 dimensions) |
 
 Each SAE interpretation table (`alphaearth_sae.csv`, `tessera_sae.csv`) has one row per
 interpreted dimension with these columns:
@@ -42,10 +34,10 @@ interpreted dimension with these columns:
 | `dimension` | SAE dimension (0–2,047) |
 | `level` | Matryoshka level 1–4, coarse to fine: L1 = dimensions 0–127, L2 = 128–383, L3 = 384–895, L4 = 896–2,047 |
 | `theme` | One of eight themes shared by both embeddings, such as Agricultural fields or Built-up settlements |
-| `label` | Short label |
-| `interpretation` | Full description written by the agent |
+| `label` | Short name of the dimension (at most 18 words), written from `interpretation` and a map of where the dimension is active. For AlphaEarth dimension 345: "Rectangular agricultural fields across broad Northern Hemisphere midlatitude belts" |
+| `interpretation` | What the dimension responds to in satellite imagery, written by the agent, usually in two to four sentences. `test_f1` scores this text. For AlphaEarth dimension 345: "Aerial imagery of broad, flat agricultural fields divided by straight roads, levees, or drainage channels into large rectangular parcels. …" |
 | `test_f1` | Fidelity on 100 held-out locations: F1 of the LLM annotator's image-by-image predictions of whether each location is among the dimension's top-third activations or inactive |
-| `faithful` | `test_f1 >= 0.69` |
+| `faithful` | `test_f1 >= 0.69`. The threshold comes from a human evaluation: above it, two human annotators are more likely than not to agree that the description matches the dimension's images ([FAQ](https://github.com/ruaruaxu/saearth#faq)) |
 | `activation_share` | Share of all activation mass carried by the dimension |
 
 For comparison, `saearth/interpretations/alphaearth_dims.csv` describes the 64 original
@@ -59,7 +51,14 @@ pip install saearth
 ```
 
 The package needs Python 3.10 or later and includes the released models and interpretation
-tables. To change the code, clone the repository and run `pip install -e .` instead.
+tables. To modify the code, install an editable copy from the repository instead, so your
+changes take effect without reinstalling:
+
+```bash
+git clone https://github.com/ruaruaxu/saearth.git
+cd saearth
+pip install -e .
+```
 
 ```python
 import numpy as np
