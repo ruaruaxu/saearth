@@ -80,9 +80,10 @@ function loadCoordinates() {
 function band(d) { return `A${String(d).padStart(2, '0')}`; }
 function signed(w) { return `${w >= 0 ? '+' : '−'}${Math.abs(w).toFixed(2)}`; }
 
-const SHARE_TIP = "The concept's share of all SAE activation";
-const F1_TIP = "Fidelity on 100 held-out locations: F1 of an LLM annotator's image-by-image predictions of whether the concept is active (top third of its activations) or inactive";
-const faithfulTip = () => `Test F1 ≥ ${site.faithful_f1}`;
+const SHARE_TIP = "Activation mass: the sum of the dimension's activations over all location-years as a share of the sum over all SAE dimensions";
+const F1_TIP = "Fidelity on 100 held-out locations. Given only the interpretation, an LLM annotator decides whether each image matches it. The ground truth is whether the dimension activates (top third of its nonzero activations) or is zero. An F1 of 1 means the interpretation separates the two groups perfectly; an annotator answering at random scores 0.5";
+const PARENT_TIP = "Matryoshka levels run from coarse (L1) to fine-grained (L4). A concept's parent is the concept of an earlier level that is most often active together with it. Grouping lists each parent with its children beneath it";
+const faithfulTip = () => `An interpretation is faithful when its test F1 is at least ${site.faithful_f1}, the F1 threshold above which most human evaluations say they agree with an interpretation`;
 
 function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -161,7 +162,7 @@ function renderBrowse(emb, data) {
         <label class="check"><input type="checkbox" id="faithful"${state.faithful ? ' checked' : ''}> <span class="hint" data-tip="${faithfulTip()}">Faithful</span> only</label>
         <label>Sort by<select id="sort">${option('share', 'Activation share, highest first', state.sort === 'share')}${option('f1',
           'Test F1, highest first', state.sort === 'f1')}${option('dimension', 'Dimension', state.sort === 'dimension')}</select></label>
-        ${data.hierarchy ? `<label class="check"><input type="checkbox" id="group"${state.group ? ' checked' : ''}> Group by Matryoshka parent</label>` : ''}
+        ${data.hierarchy ? `<label class="check"><input type="checkbox" id="group"${state.group ? ' checked' : ''}> Group by <span class="hint" data-tip="${PARENT_TIP}">Matryoshka parent</span></label>` : ''}
       </div>
       <div class="use-code">
         <div class="use-code-head"><strong>Use our code!</strong><button type="button" class="button copy">Copy</button></div>
