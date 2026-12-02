@@ -74,15 +74,23 @@ for d in np.flatnonzero(codes[0]):
         print(d, round(float(codes[0, d]), 3), concepts.label[d])
 ```
 
-[`notebooks/quickstart.ipynb`](https://github.com/ruaruaxu/saearth/blob/main/notebooks/quickstart.ipynb) reads the AlphaEarth embedding of
-any place from Earth Engine and lists its concepts.
+[`notebooks/quickstart.ipynb`](https://github.com/ruaruaxu/saearth/blob/main/notebooks/quickstart.ipynb) reads from Earth Engine the
+AlphaEarth embeddings of a few example places (farmland near Davis, Midtown Manhattan, the
+Amazon river near Manaus), encodes them with the released SAE and prints, for each place,
+its active dimensions with their activation, label and test F1. Change the coordinates to
+look up any other place.
 
-**Inputs.** AlphaEarth embeddings as served by the Earth Engine collection
-`GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL`, or dequantized from the GeoTIFF release with
-`saearth.dequantize_alphaearth`, which turns masked pixels into NaN rows to drop before
-encoding. TESSERA v1.1 embeddings scaled to unit length with
-`saearth.unit_length`. The code of each row is independent of the other rows, so any batch
-size gives the same result.
+**Inputs.** The released models take these embeddings:
+
+- **AlphaEarth**: embeddings read from the Earth Engine collection
+  `GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL` can be encoded directly. Google also publishes
+  the embeddings as GeoTIFF files that store each value as an 8-bit integer. Convert these
+  values back to embeddings with `saearth.dequantize_alphaearth`. Pixels without data
+  become rows of NaN, so remove them before encoding, for example with
+  `x = x[~np.isnan(x).any(axis=1)]`.
+- **TESSERA** (v1.1): scale the embeddings to unit length with `saearth.unit_length` first.
+
+Each row is encoded independently of the others, so any batch size gives the same result.
 
 ## Method
 
