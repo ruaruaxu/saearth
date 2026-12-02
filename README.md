@@ -1,6 +1,13 @@
 # SAEarth: Interpreting Earth Embeddings with Sparse Representations and LLM Agents
 
-**[Concept Explorer](https://saearth.wenruixu.com)** | **Paper** (arXiv, link coming soon) | [Released models and interpretations](https://github.com/ruaruaxu/saearth#what-is-released)
+[![PyPI](https://img.shields.io/pypi/v/saearth)](https://pypi.org/project/saearth/)
+[![Python](https://img.shields.io/badge/python-%E2%89%A53.10-blue)](https://pypi.org/project/saearth/)
+[![License](https://img.shields.io/badge/license-MIT%20%7C%20CC%20BY%20%7C%20CC%20BY--SA-green)](https://github.com/ruaruaxu/saearth/blob/main/LICENSE)
+[![Concept Explorer](https://img.shields.io/badge/Concept%20Explorer-saearth.wenruixu.com-blue)](https://saearth.wenruixu.com)
+
+[**Concept Explorer**](https://saearth.wenruixu.com): browse every interpreted concept with example images and maps ·
+[**PyPI**](https://pypi.org/project/saearth/): `pip install saearth` ·
+**Paper**: arXiv link coming soon
 
 SAEarth turns a dense Earth embedding into a sparse representation whose dimensions are
 described in natural language and validated on held-out locations. We release this
@@ -30,13 +37,8 @@ apply the method to other embeddings.
 | Median held-out test F1 | 0.839 | 0.817 |
 | Faithful (test F1 ≥ 0.69) | 96.4% | 92.7% |
 
-The interpreted dimensions carry 99.9% of the activation mass of each SAE.
-`saearth/interpretations/alphaearth_dims.csv` describes the 64 original AlphaEarth dimensions with
-the same agent and test, for comparison.
-
 Each SAE interpretation table (`alphaearth_sae.csv`, `tessera_sae.csv`) has one row per
-dimension; `alphaearth_dims.csv` has the columns `dimension` (0–63), `interpretation`,
-`test_f1` and `faithful`:
+interpreted dimension with these columns:
 
 | Column | Meaning |
 |---|---|
@@ -45,9 +47,13 @@ dimension; `alphaearth_dims.csv` has the columns `dimension` (0–63), `interpre
 | `theme` | One of eight themes shared by both embeddings, such as Agricultural fields or Built-up settlements |
 | `label` | Short label |
 | `interpretation` | Full description written by the agent |
-| `test_f1` | Fidelity on 100 held-out locations: F1 of the LLM annotator's image-by-image predictions of whether the dimension is in the top third of its activations or inactive |
+| `test_f1` | Fidelity on 100 held-out locations: F1 of the LLM annotator's image-by-image predictions of whether each location is among the dimension's top-third activations or inactive |
 | `faithful` | `test_f1 >= 0.69` |
 | `activation_share` | Share of all activation mass carried by the dimension |
+
+For comparison, `saearth/interpretations/alphaearth_dims.csv` describes the 64 original
+AlphaEarth dimensions with the same agent and test, in the columns `dimension` (0–63),
+`interpretation`, `test_f1` and `faithful`.
 
 ## Quickstart
 
@@ -55,8 +61,8 @@ dimension; `alphaearth_dims.csv` has the columns `dimension` (0–63), `interpre
 pip install saearth
 ```
 
-The package includes the released models and interpretation tables. To change the code,
-clone the repository and run `pip install -e .` instead.
+The package needs Python 3.10 or later and includes the released models and interpretation
+tables. To change the code, clone the repository and run `pip install -e .` instead.
 
 ```python
 import numpy as np
@@ -77,7 +83,8 @@ any place from Earth Engine and lists its concepts.
 
 **Inputs.** AlphaEarth embeddings as served by the Earth Engine collection
 `GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL`, or dequantized from the GeoTIFF release with
-`saearth.dequantize_alphaearth`. TESSERA v1.1 embeddings scaled to unit length with
+`saearth.dequantize_alphaearth`, which turns masked pixels into NaN rows to drop before
+encoding. TESSERA v1.1 embeddings scaled to unit length with
 `saearth.unit_length`. The code of each row is independent of the other rows, so any batch
 size gives the same result.
 
@@ -90,9 +97,9 @@ We also release k-means models with the same number of units, which assign each 
 to one cluster.
 
 **Step 2: Agentic interpretation** (`saearth.interpret`). For each dimension, the
-locations are split into three disjoint sets, each location contributing one year: a
-validation set (50 top-third, 50 inactive), a test set of the same size, and the remaining
-locations for exploration. An LLM agent sees only annual Sentinel-2 RGB composites (1.28 km
+locations are split into three disjoint sets: a validation set (50 top-third, 50 inactive)
+and a test set of the same size, each using one year per location, and all years of the
+remaining locations for exploration. An LLM agent sees only annual Sentinel-2 RGB composites (1.28 km
 across at 10 m), statistics computed from these images, and their years, with no location
 information. It can
 
@@ -183,7 +190,7 @@ location-years from the AlphaEarth training coordinates (2017–2023), which cov
 ecoregions. TESSERA embeddings exist for 98.3% of these location-years, and the TESSERA SAE
 uses only those.
 
-**Do I need a GPU?** No for encoding and interpretation. Training an SAE with the default
+**Do I need a GPU?** Not for encoding or interpretation. Training an SAE with the default
 100,000 steps takes minutes on a GPU and longer on a CPU.
 
 **Why are some dimensions not interpreted?** A dimension is interpreted when the top third
