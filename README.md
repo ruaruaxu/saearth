@@ -91,6 +91,11 @@ Amazon river near Manaus), encodes them with the released SAE and prints, for ea
 its active dimensions with their activation, label and test F1. Change the coordinates to
 look up any other place.
 
+Encoding needs no Earth Engine account: any array of embeddings works. Without one, read
+AlphaEarth from Google's [public GeoTIFF bucket](https://developers.google.com/earth-engine/guides/aef_on_gcs_readme) (no sign-in
+needed) or download TESSERA with [geotessera](https://github.com/ucam-eo/geotessera), and
+prepare the embeddings as described below.
+
 **Inputs.** The released models take these embeddings:
 
 - **AlphaEarth**: embeddings read from the Earth Engine collection
