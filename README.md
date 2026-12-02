@@ -100,24 +100,15 @@ location-year. The Matryoshka prefixes order the dimensions from coarse (L1) to 
 We also release k-means models with the same number of units, which assign each embedding
 to one cluster.
 
-**Step 2: Agentic interpretation** (`saearth.interpret`). For each dimension, the
-locations are split into three disjoint sets: a validation set (50 top-third, 50 inactive)
-and a test set of the same size, each using one year per location, and all years of the
-remaining locations for exploration. An LLM agent sees only annual Sentinel-2 RGB composites (1.28 km
-across at 10 m), statistics computed from these images, and their years, with no location
-information. It can
-
-- **query** samples from an activation quantile range, random inactive samples, or inactive
-  samples whose embeddings are closest to strongly active ones,
-- **view** up to 50 images per call,
-- **score** a candidate description: an LLM annotator predicts, image by image, whether the
-  description matches each validation location, and the agent receives the F1,
-- **finish** when it is satisfied.
-
-The description with the best validation F1 is kept and scored once on the test set,
-which the agent never sees. A short label is then written from the description and a map
-of where the dimension is active. The released interpretations use `gpt-6-luna` as agent,
-LLM annotator and label model.
+**Step 2: Agentic interpretation** (`saearth.interpret`). For each dimension, an LLM agent
+views annual Sentinel-2 RGB images of locations where the dimension is active or inactive,
+without any location information, and writes a description of what the dimension responds
+to. It refines the description using its F1 on a validation set, where an LLM annotator
+judges image by image whether the description matches. The best description is then scored
+once on held-out test locations that the agent never sees (`test_f1`), and a short label is
+written from the description and a map of where the dimension is active. The released
+interpretations use `gpt-6-luna` as agent, LLM annotator and label model. The paper
+describes the full method.
 
 ## Apply SAEarth to your own embeddings
 
