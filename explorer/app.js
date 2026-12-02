@@ -42,7 +42,7 @@ function pct(fraction) {
   if (p >= 0.1) return `${p.toFixed(2)}%`;
   return `${p.toPrecision(2)}%`;
 }
-function dot(theme) { return `<i class="dot" style="background:${THEME_COLORS[theme]}" title="${esc(theme)}"></i>`; }
+function dot(theme) { return `<i class="dot" style="background:${THEME_COLORS[theme]}" data-tip="${esc(theme)}" aria-label="${esc(theme)}"></i>`; }
 function embedding(id) { return site.embeddings.find(e => e.id === id); }
 function other(id) { return site.embeddings.find(e => e.id !== id); }
 
@@ -244,7 +244,7 @@ function rowHTML(emb, c, byDim, nested = false) {
   return `<a class="row" href="#${emb}/${c.dimension}">${thumb}
     <span><span class="label">${esc(c.label)}</span><span class="meta"><span>Dimension ${c.dimension}</span><span>L${c.level}</span>
       <span>${dot(c.theme)}${esc(c.theme)}</span></span>${family}</span>
-    <span class="numbers">Test F1 ${f1(c.test_f1)}<br><span class="hint" title="${SHARE_TIP}">Share</span> ${pct(c.activation_share)}</span></a>`;
+    <span class="numbers">Test F1 ${f1(c.test_f1)}<br><span class="hint" data-tip="${SHARE_TIP}">Share</span> ${pct(c.activation_share)}</span></a>`;
 }
 
 function renderResults(emb, data) {
@@ -342,7 +342,7 @@ function renderConcept(emb, data, dim) {
       <div><dt>Theme</dt><dd>${dot(c.theme)}${esc(c.theme)}</dd></div>
       <div><dt>Test F1</dt><dd>${f1(c.test_f1)}</dd></div>
       <div><dt>Faithful (test F1 ≥ ${site.faithful_f1})</dt><dd>${c.faithful ? '<span class="badge">Yes</span>' : 'No'}</dd></div>
-      <div><dt><span class="hint" title="${SHARE_TIP}">Activation share</span></dt><dd>${pct(c.activation_share)}</dd></div>
+      <div><dt><span class="hint" data-tip="${SHARE_TIP}">Activation share</span></dt><dd>${pct(c.activation_share)}</dd></div>
     </dl>
     <p class="interpretation">${esc(c.interpretation)}</p>
 
@@ -433,20 +433,24 @@ function renderRaw(data, raw, focus) {
   const thumb = (c, cls) => c.examples.length ? `<img class="${cls}" src="${c.examples[0].src}" alt="" loading="lazy" width="128" height="128" title="${esc(c.label)}">` : '';
   const node = ({ dimension, weight }, max) => {
     const c = data.byDim.get(dimension);
-    const kids = c.children.map(([d, s]) => mini(RAW_EMB, data.byDim.get(d), `co-active ${pct(s)}`)).join('');
-    return `<details class="cnode"><summary>${thumb(c, 'tiny')}<span class="name">${dot(c.theme)}${esc(c.label)}</span>
+    const parent = c.parent != null ? data.byDim.get(c.parent) : null;
+    const n = c.children.length;
+    const head = `${thumb(c, 'tiny')}<span class="name"><span class="title">${dot(c.theme)}${esc(c.label)}</span>
+        <span class="meta"><span>L${c.level}</span>${parent ? `<span>Parent: ${esc(parent.label)}</span>` : ''}${n ? `<span class="kids">▸ ${n} ${n === 1 ? 'child' : 'children'}</span>` : ''}</span></span>
         <span class="wbar"><i class="${weight >= 0 ? 'pos' : 'neg'}" style="width:${(100 * Math.abs(weight) / max).toFixed(0)}%"></i></span>
-        <span class="num">${signed(weight)}</span></summary>
-      <div class="cnode-body"><p class="meta"><a href="#${RAW_EMB}/${dimension}">Open concept ${dimension}</a><span>L${c.level}</span>
-        <span>test F1 ${f1(c.test_f1)}</span><span>${c.children.length} Matryoshka ${c.children.length === 1 ? 'child' : 'children'}</span></p>
-        ${kids ? `<div class="minis">${kids}</div>` : ''}</div></details>`;
+        <span class="num">${signed(weight)}</span>`;
+    if (!n) return `<a class="cnode leaf" href="#${RAW_EMB}/${dimension}">${head}</a>`;
+    const kids = c.children.map(([d, s]) => mini(RAW_EMB, data.byDim.get(d), `co-active ${pct(s)}`)).join('');
+    return `<details class="cnode"><summary>${head}</summary>
+      <div class="cnode-body"><p class="meta"><a href="#${RAW_EMB}/${dimension}">Open concept ${dimension}</a><span>test F1 ${f1(c.test_f1)}</span></p>
+        <div class="minis">${kids}</div></div></details>`;
   };
   app.innerHTML = `
   <div class="view-head">
     <div><h1>Original AlphaEarth dimensions</h1>
       <p>Each of the 64 dimensions of the AlphaEarth embedding (bands A00–A63) mixes concepts from several themes; the SAE
       separates them. Open a dimension to see the concepts whose direction raises (blue) or lowers (red) it most, by
-      decoder weight.</p></div>
+      decoder weight. Select a concept to open it, or expand one with children to see its Matryoshka children.</p></div>
   </div>
   <div class="raw-tree">${raw.dims.map(d => {
     const all = [...d.top_concepts, ...d.bottom_concepts];
@@ -541,10 +545,7 @@ function renderMap(emb, data) {
     const family = c.children_total === undefined ? '' : `<br>${c.parent != null ? `Parent: ${esc(data.byDim.get(c.parent).label)}<br>` : ''}${c.children.length} ${c.children.length === 1 ? 'child' : 'children'}`;
     tooltip.innerHTML = `<strong>${esc(c.label)}</strong><br>Dimension ${c.dimension}, L${c.level}, test F1 ${f1(c.test_f1)}<br>${dot(c.theme)}${esc(c.theme)}${family}`;
     tooltip.hidden = false;
-    const x = Math.min(ev.clientX + 14, window.innerWidth - tooltip.offsetWidth - 8);
-    const y = Math.min(ev.clientY + 14, window.innerHeight - tooltip.offsetHeight - 8);
-    tooltip.style.left = `${x}px`;
-    tooltip.style.top = `${y}px`;
+    placeTooltip(ev);
   });
   svg.addEventListener('pointerleave', () => { hideTooltip(); drawEdges(null); });
   svg.addEventListener('click', ev => {
@@ -555,6 +556,22 @@ function renderMap(emb, data) {
 }
 
 function hideTooltip() { tooltip.hidden = true; }
+function placeTooltip(ev) {
+  const x = Math.min(ev.clientX + 14, window.innerWidth - tooltip.offsetWidth - 8);
+  const y = Math.min(ev.clientY + 14, window.innerHeight - tooltip.offsetHeight - 8);
+  tooltip.style.left = `${x}px`;
+  tooltip.style.top = `${y}px`;
+}
+// Short hints (theme dots, activation share) appear at once, without the browser's title delay.
+document.addEventListener('pointerover', ev => {
+  const t = ev.target.closest('[data-tip]');
+  if (!t) return;
+  tooltip.textContent = t.dataset.tip;
+  tooltip.hidden = false;
+  placeTooltip(ev);
+});
+document.addEventListener('pointermove', ev => { if (ev.target.closest('[data-tip]')) placeTooltip(ev); });
+document.addEventListener('pointerout', ev => { if (ev.target.closest('[data-tip]')) hideTooltip(); });
 
 // Theme maps
 
