@@ -13,9 +13,10 @@ and the next 50 the test assay (scored once at the end). Both assays together co
 distinct locations.
 
 Discovery. The agent queries three tables, from which every location of either assay is
-excluded in all years: all active rows; inactive rows in row-rank order (2,600 per
-year); and inactive rows ranked by their largest raw dot product with the 50 validation
-actives' embeddings (2,600 per year).
+excluded in all years: all active rows; random inactive rows (in row-rank order, a fixed
+permutation with seed 42; 2,600 per year); and the inactive rows closest in embedding space
+to the strongly activating rows of the validation assay, by their largest cosine
+similarity, which is the dot product of the unit-length embeddings (2,600 per year).
 """
 
 import numpy as np

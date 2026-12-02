@@ -34,7 +34,9 @@ The interpreted dimensions carry 99.9% of the activation mass of each SAE.
 `saearth/interpretations/alphaearth_dims.csv` describes the 64 original AlphaEarth dimensions with
 the same agent and test, for comparison.
 
-Each interpretation table has one row per dimension:
+Each SAE interpretation table (`alphaearth_sae.csv`, `tessera_sae.csv`) has one row per
+dimension; `alphaearth_dims.csv` has the columns `dimension` (0–63), `interpretation`,
+`test_f1` and `faithful`:
 
 | Column | Meaning |
 |---|---|
@@ -113,13 +115,14 @@ both steps end to end on a sample drawn from Earth Engine, with the method, M an
 one cell. Install the extra dependencies first:
 
 ```bash
-pip install -e ".[interpret]"
+pip install "saearth[interpret,notebooks]"
 earthengine authenticate
 export OPENAI_API_KEY=...
 ```
 
-**Step 1.** Fit a decomposition on float32 `[n, d]` embeddings. The defaults reproduce
-the released models; every choice below can be changed.
+**Step 1.** Fit a decomposition on float32 `[n, d]` embeddings scaled to unit length
+(`saearth.unit_length`). The defaults reproduce the released models; every choice below
+can be changed.
 
 | Option | Default | Choices |
 |---|---|---|
@@ -127,7 +130,7 @@ the released models; every choice below can be changed.
 | M, dimensions (clusters for k-means) | 2,048 | any; the default Matryoshka prefixes need a multiple of 16 |
 | K, active dimensions per embedding (SAE) | 4 | any; k-means has one active cluster |
 | Matryoshka prefixes | M/16, 3M/16, 7M/16, M | any increasing list ending at M |
-| Training steps and batch size (SAE) | 100,000 steps of 4,096 | any |
+| Training steps and batch size (SAE) | 100,000 steps of 4,096 | any number above 1,000 steps, since the inference threshold is estimated from step 1,000 on |
 
 `batchtopk` keeps the `batch_size * K` largest activations of each training batch and
 encodes with a frozen threshold; `matryoshka_batchtopk` adds the nested prefixes, which
@@ -175,8 +178,10 @@ US$0.06 per dimension. Step 1 needs no API calls.
 ## FAQ
 
 **Where and when do the released models apply?** Anywhere AlphaEarth or TESSERA
-embeddings exist, for 2017 onward. The SAEs were trained on 6.7 million location-years from
-the AlphaEarth training coordinates (2017–2023), which cover all major ecoregions.
+embeddings exist, for 2017 onward. The AlphaEarth SAE was trained on 6.7 million
+location-years from the AlphaEarth training coordinates (2017–2023), which cover all major
+ecoregions. TESSERA embeddings exist for 98.3% of these location-years, and the TESSERA SAE
+uses only those.
 
 **Do I need a GPU?** No for encoding and interpretation. Training an SAE with the default
 100,000 steps takes minutes on a GPU and longer on a CPU.
@@ -216,6 +221,10 @@ Attribution:
   is produced by Google and Google DeepMind and is licensed under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We trained sparse
   autoencoders and k-means models on these embeddings and interpreted their dimensions.
-- The TESSERA models and interpretations are derived from TESSERA embeddings.
+- The TESSERA models and interpretations are derived from TESSERA v1.1 embeddings
+  (Feng et al., "TESSERA: Temporal Embeddings of Surface Spectra for Earth Representation
+  and Analysis", CVPR 2026), accessed with [geotessera](https://github.com/ucam-eo/geotessera).
+- The sample locations are the [AlphaEarth Foundations Supplemental Training Coordinates](https://doi.org/10.5281/zenodo.16585910),
+  published by Google DeepMind under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - The example images, including those in `assets/framework.png`, contain modified
   Copernicus Sentinel data 2017–2023.

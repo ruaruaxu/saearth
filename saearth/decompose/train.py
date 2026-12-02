@@ -18,6 +18,7 @@ and ``metrics.json`` with the validation reconstruction R^2 and mean L0.
 import argparse
 import json
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -70,6 +71,7 @@ def train_sae(train: np.ndarray, validation: np.ndarray, dictionary_size: int = 
               architecture: str = "matryoshka_batchtopk", prefixes: list[int] | None = None,
               steps: int = 100_000, batch_size: int = 4096, device: str | None = None):
     """Train an SAE (``architecture`` in matryoshka_batchtopk, batchtopk, topk); returns it and its validation R^2 and mean L0."""
+    os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")  # required by deterministic cuBLAS on GPU
     torch.manual_seed(SEED)
     torch.cuda.manual_seed_all(SEED)
     torch.use_deterministic_algorithms(True)

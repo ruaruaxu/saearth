@@ -28,7 +28,7 @@ def assign(embeddings: np.ndarray, centers: np.ndarray, chunk: int = 262_144) ->
     """Nearest center of each row (float64 Euclidean) and the cosine activation of that center."""
     half_norm = 0.5 * np.einsum("ij,ij->i", centers, centers)
     center_norm = np.sqrt(2 * half_norm)
-    labels = np.empty(len(embeddings), dtype=np.int16)
+    labels = np.empty(len(embeddings), dtype=np.int32)
     activation = np.empty(len(embeddings), dtype=np.float32)
     for start in range(0, len(embeddings), chunk):
         block = np.asarray(embeddings[start:start + chunk], dtype=np.float64)
@@ -43,4 +43,4 @@ def assign(embeddings: np.ndarray, centers: np.ndarray, chunk: int = 262_144) ->
 def kmeans_codes(embeddings: np.ndarray, centers: np.ndarray) -> dict:
     """k-means assignment as sparse codes (CSR ``indptr``/``indices``/``values``, one active cluster per row)."""
     labels, activation = assign(embeddings, centers)
-    return {"indptr": np.arange(len(labels) + 1, dtype=np.int64), "indices": labels.astype(np.int16), "values": activation}
+    return {"indptr": np.arange(len(labels) + 1, dtype=np.int64), "indices": labels, "values": activation}

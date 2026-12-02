@@ -29,7 +29,7 @@ def encode_sparse(model, embeddings: np.ndarray, chunk: int = 262_144) -> dict:
     for start in range(0, len(embeddings), chunk):
         codes = encode(model, embeddings[start:start + chunk])
         rows, cols = np.nonzero(codes)
-        indices.append(cols.astype(np.int16))
+        indices.append(cols.astype(np.int32))
         values.append(codes[rows, cols])
         indptr.append(indptr[-1][-1] + np.cumsum(np.bincount(rows, minlength=len(codes))))
     return {"indptr": np.concatenate(indptr), "indices": np.concatenate(indices), "values": np.concatenate(values)}
