@@ -4,7 +4,18 @@
 [![Python package](https://img.shields.io/pypi/v/saearth?label=Python%20package)](https://pypi.org/project/saearth/)
 [![Paper](https://img.shields.io/badge/Paper-arXiv%20coming%20soon-lightgrey)](https://github.com/ruaruaxu/saearth#citation)
 
-Earth embeddings encode rich geospatial information, but their dimensions are not interpretable, hampering applications in mapping and change monitoring. Here, we translate Earth embeddings into interpretable, sparse representations by (1) training a sparse autoencoder on the embeddings and (2) developing an agentic approach to describe each sparse dimension from satellite imagery (e.g., fields crossed by "dark, winding hedgerows"). We show, on two widely used Earth embeddings (AlphaEarth and TESSERA), that our sparse representations are both interpretable and information-preserving: our natural-language descriptions accurately describe the sparse dimensions, and the representations largely preserve the information in the original embeddings with only slight decreases in downstream performance. Both steps of our pipeline improve on natural alternatives: sparse representations are more interpretable than the original embeddings or dense representations, and our agentic approach produces more accurate descriptions than alternative approaches. Finally, our sparse representations yield interpretable insights in real-world applications, including wealth prediction and conflict monitoring. We release our representations, interpretations and code at [https://github.com/ruaruaxu/saearth](https://github.com/ruaruaxu/saearth), with an interactive concept explorer at [https://saearth.wenruixu.com](https://saearth.wenruixu.com).
+SAEarth makes Earth embeddings interpretable. It trains a sparse autoencoder on an embedding
+such as AlphaEarth or TESSERA, so that each location activates only a few dimensions, and
+then lets an LLM agent describe each dimension in natural language from satellite imagery
+(for example, fields crossed by "dark, winding hedgerows"). We release the models and
+descriptions for AlphaEarth and TESSERA, and the code to apply the method to other
+embeddings.
+
+Preprint: SAEarth: Interpreting Earth Embeddings with Sparse Representations and LLM Agents.
+[Wenrui Xu](https://wenruixu.com), [Gabriel Agostini](https://gsagostini.github.io), [Joshua Blumenstock](https://www.jblumenstock.com),
+[Lu Liang](https://ced.berkeley.edu/people/lu-liang) and [Emma Pierson](https://people.eecs.berkeley.edu/~emmapierson/). arXiv link coming soon.<br>
+Website: [https://saearth.wenruixu.com](https://saearth.wenruixu.com), to browse every
+interpreted dimension with example images and maps.
 
 <p align="center"><img src="https://raw.githubusercontent.com/ruaruaxu/saearth/main/assets/framework.png" width="560" alt="SAEarth in two steps: sparse decomposition and agentic interpretation"></p>
 
