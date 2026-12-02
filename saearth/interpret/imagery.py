@@ -103,7 +103,7 @@ class ImageCache:
         return self.root / str(int(year)) / f"{location_id}{suffix}"
 
     def statistics(self, location_id: str, year: int) -> dict:
-        return json.loads(self.path(location_id, year, ".json").read_text())
+        return json.loads(self.path(location_id, year, ".json").read_text(encoding="utf-8"))
 
     def usable(self, location_id: str, year: int) -> bool:
         return self.statistics(location_id, year)["valid_pixel_fraction"] == 1
@@ -177,4 +177,4 @@ class ImageCache:
             stats = raster_statistics(tif)
         else:
             stats = {"valid_pixel_fraction": valid}
-        self.path(location_id, year, ".json").write_text(json.dumps(stats, sort_keys=True))
+        self.path(location_id, year, ".json").write_text(json.dumps(stats, sort_keys=True), encoding="utf-8")

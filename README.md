@@ -1,6 +1,6 @@
 # SAEarth: Interpreting Earth Embeddings with Sparse Representations and LLM Agents
 
-**[Concept Explorer](https://saearth.wenruixu.com)** | **Paper** (arXiv, link coming soon) | [Released models and interpretations](#what-is-released)
+**[Concept Explorer](https://saearth.wenruixu.com)** | **Paper** (arXiv, link coming soon) | [Released models and interpretations](https://github.com/ruaruaxu/saearth#what-is-released)
 
 SAEarth turns a dense Earth embedding into a sparse representation whose dimensions are
 described in natural language and validated on held-out locations. We release this
@@ -12,13 +12,13 @@ apply the method to other embeddings.
 
 ## Contents
 
-- [What is released](#what-is-released)
-- [Quickstart](#quickstart)
-- [Method](#method)
-- [Apply SAEarth to your own embeddings](#apply-saearth-to-your-own-embeddings)
-- [FAQ](#faq)
-- [Citation](#citation)
-- [License](#license)
+- [What is released](https://github.com/ruaruaxu/saearth#what-is-released)
+- [Quickstart](https://github.com/ruaruaxu/saearth#quickstart)
+- [Method](https://github.com/ruaruaxu/saearth#method)
+- [Apply SAEarth to your own embeddings](https://github.com/ruaruaxu/saearth#apply-saearth-to-your-own-embeddings)
+- [FAQ](https://github.com/ruaruaxu/saearth#faq)
+- [Citation](https://github.com/ruaruaxu/saearth#citation)
+- [License](https://github.com/ruaruaxu/saearth#license)
 
 ## What is released
 
@@ -41,7 +41,7 @@ dimension; `alphaearth_dims.csv` has the columns `dimension` (0–63), `interpre
 | Column | Meaning |
 |---|---|
 | `dimension` | SAE dimension (0–2,047) |
-| `level` | Matryoshka level, coarse to fine: L1 = 0–127, L2 = 128–383, L3 = 384–895, L4 = 896–2,047 |
+| `level` | Matryoshka level 1–4, coarse to fine: L1 = dimensions 0–127, L2 = 128–383, L3 = 384–895, L4 = 896–2,047 |
 | `theme` | One of eight themes shared by both embeddings, such as Agricultural fields or Built-up settlements |
 | `label` | Short label |
 | `interpretation` | Full description written by the agent |
@@ -130,7 +130,7 @@ can be changed.
 | M, dimensions (clusters for k-means) | 2,048 | any; the default Matryoshka prefixes need a multiple of 16 |
 | K, active dimensions per embedding (SAE) | 4 | any; k-means has one active cluster |
 | Matryoshka prefixes | M/16, 3M/16, 7M/16, M | any increasing list ending at M |
-| Training steps and batch size (SAE) | 100,000 steps of 4,096 | any number above 1,000 steps, since the inference threshold is estimated from step 1,000 on |
+| Training steps and batch size (SAE) | 100,000 steps of 4,096 | any; the inference threshold is estimated after the first 1,000 steps |
 
 `batchtopk` keeps the `batch_size * K` largest activations of each training batch and
 encodes with a frozen threshold; `matryoshka_batchtopk` adds the nested prefixes, which

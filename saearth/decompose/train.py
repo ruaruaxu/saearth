@@ -71,15 +71,28 @@ def train_sae(train: np.ndarray, validation: np.ndarray, dictionary_size: int = 
               architecture: str = "matryoshka_batchtopk", prefixes: list[int] | None = None,
               steps: int = 100_000, batch_size: int = 4096, device: str | None = None):
     """Train an SAE (``architecture`` in matryoshka_batchtopk, batchtopk, topk); returns it and its validation R^2 and mean L0."""
+    if len(train) < batch_size:
+        raise ValueError(f"train has {len(train)} rows, fewer than one batch of {batch_size}; lower batch_size")
     os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")  # required by deterministic cuBLAS on GPU
+    deterministic = torch.are_deterministic_algorithms_enabled()
     torch.manual_seed(SEED)
     torch.cuda.manual_seed_all(SEED)
     torch.use_deterministic_algorithms(True)
+    try:
+        return _train(train, validation, dictionary_size, k, architecture, prefixes, steps, batch_size, device)
+    finally:
+        torch.use_deterministic_algorithms(deterministic)
+
+
+def _train(train, validation, dictionary_size, k, architecture, prefixes, steps, batch_size, device):
     device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
     train = torch.from_numpy(np.asarray(train, dtype=np.float32)).to(device)
     validation = torch.from_numpy(np.asarray(validation, dtype=np.float32)).to(device)
     m = dictionary_size
     model = SparseAutoencoder(train.shape[1], m, k, architecture, prefixes).to(device)
+    if architecture != "topk" and steps <= model.threshold_start_step + 1:
+        raise ValueError(f"{architecture} estimates its inference threshold after the first "
+                         f"{model.threshold_start_step:,} steps; train for more steps")
     optimizer = torch.optim.Adam(model.parameters(), lr=16.0 / (125.0 * math.sqrt(m)), betas=(0.9, 0.999))
     generator = torch.Generator(device="cpu")
     generator.manual_seed(SEED)

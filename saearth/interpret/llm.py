@@ -2,7 +2,8 @@
 
 Every request uses seed 42, ``store: false`` and a JSON response. A response that
 fails to parse or validate is retried (three attempts in all) with the invalid answer
-and the validation error appended, so the model can correct itself.
+and the validation error appended, so the model can correct itself. Rate limits (HTTP
+429), server errors and dropped connections are retried with exponential backoff.
 """
 
 import base64
@@ -44,22 +45,33 @@ class LLM:
         if temperature is not None:
             payload["temperature"] = float(temperature)
         error = None
-        for attempt in range(1, 4):
-            body, raw = None, ""
+        for _ in range(3):
+            body = self.post(payload)
+            raw = ""
             try:
-                response = requests.post(API_URL, headers=self.headers, json=payload, timeout=self.timeout)
-                if response.status_code != 200:
-                    raise RuntimeError(f"HTTP {response.status_code}: {response.text[:1000]}")
-                body = response.json()
                 raw = str(body["choices"][0]["message"]["content"]).strip()
                 parsed = json.loads(raw, strict=False)
                 validator(parsed)
                 return parsed, raw, body.get("usage") or {}
-            except Exception as exc:
+            except Exception as exc:  # the model answered but the answer was invalid
                 error = exc
-                if body is not None:  # the model answered but the answer was invalid
-                    payload["messages"] = [*messages, {"role": "assistant", "content": raw},
-                                           {"role": "user", "content": RETRY_MESSAGE.format(error=exc)}]
-            if attempt < 3:
-                time.sleep(2 * attempt)
-        raise RuntimeError(f"OpenAI request failed after 3 attempts: {error}")
+                payload["messages"] = [*messages, {"role": "assistant", "content": raw},
+                                       {"role": "user", "content": RETRY_MESSAGE.format(error=exc)}]
+        raise RuntimeError(f"No valid answer after 3 attempts: {error}")
+
+    def post(self, payload, attempts: int = 6) -> dict:
+        """The response body; rate limits, server errors and connection errors wait 5, 10, 20, 40, 80 s."""
+        for attempt in range(attempts):
+            try:
+                response = requests.post(API_URL, headers=self.headers, json=payload, timeout=self.timeout)
+            except requests.RequestException as exc:
+                error = exc
+            else:
+                if response.status_code == 200:
+                    return response.json()
+                error = RuntimeError(f"HTTP {response.status_code}: {response.text[:1000]}")
+                if response.status_code != 429 and response.status_code < 500:
+                    raise error
+            if attempt < attempts - 1:
+                time.sleep(5 * 2 ** attempt)
+        raise RuntimeError(f"OpenAI request failed after {attempts} attempts: {error}")

@@ -144,7 +144,7 @@ LABEL_SCHEMA = {"type": "object", "additionalProperties": False,
 
 FORBIDDEN = {
     "sample identity": r"\b(?:sample|feature|neuron)[-_ ]?\d+\b",
-    "location identity": r"\b(?:location|observation|pt)[-_ ]?[a-z0-9]{6,}\b",
+    "location identity": r"\b(?:location|observation|pt)[-_ ]?(?=[a-z]*\d)[a-z0-9]{6,}\b",
     "memorization instruction": r"\b(?:memorize|exception list|lookup table)\b",
     "experimental cohort": r"\b(?:group\s+[ab]|experimental\s+(?:group|cohort)|comparison\s+(?:group|cohort))\b",
     "control cohort": r"\b(?:(?:positive|negative|zero|random[- ]?zero)?\s*control\s+(?:group|cohort|sample|samples|image|images)|control\s+group)\b",

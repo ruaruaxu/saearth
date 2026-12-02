@@ -31,7 +31,7 @@ def load_sae(name_or_path, device: str = "cpu"):
 
 
 def encode(model, embeddings, batch_size: int = 65_536):
-    """Dense ``[n, M]`` sparse codes of ``[n, d]`` embeddings (TESSERA rows scaled to unit length first).
+    """Dense ``[n, M]`` sparse codes of ``[n, d]`` unit-length embeddings (scale TESSERA rows with ``unit_length``).
 
     ``model`` is an SAE from ``load_sae`` or k-means centers from ``load_kmeans`` (one active cluster per row,
     activation = cosine to its center).

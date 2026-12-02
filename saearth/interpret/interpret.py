@@ -37,8 +37,7 @@ def interpret(d: int, index, images, llm, output: Path, zero_prefix_rows, concur
     with (folder / "transcript.jsonl").open("w", encoding="utf-8") as transcript:
         outcome = agent.run(llm, index, images, d, summary, tables, validation, test, transcript, concurrency)
     label = None
-    if outcome["status"] == "complete":
-        geographic_map(index, d, folder / "geographic_profile.png")
+    if outcome["status"] == "complete" and geographic_map(index, d, folder / "geographic_profile.png"):
         label = write_label(llm, outcome["interpretation"], folder / "geographic_profile.png")
     return dict(dimension=d, label=label, **outcome, **summary)
 
@@ -54,10 +53,10 @@ def interpret_dimensions(rows, embeddings, codes, dimensions, output, ee_project
     for d in dimensions:
         path = output / str(d) / "result.json"
         if path.is_file():
-            results.append(json.loads(path.read_text()))
+            results.append(json.loads(path.read_text(encoding="utf-8")))
             continue
         result = interpret(int(d), index, images, llm, output, zero_prefix_rows, judge_concurrency)
-        path.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+        path.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print(json.dumps({k: result.get(k) for k in ("dimension", "status", "validation_f1", "test_f1", "label")}), flush=True)
         results.append(result)
     return results

@@ -32,6 +32,8 @@ def assign(embeddings: np.ndarray, centers: np.ndarray, chunk: int = 262_144) ->
     activation = np.empty(len(embeddings), dtype=np.float32)
     for start in range(0, len(embeddings), chunk):
         block = np.asarray(embeddings[start:start + chunk], dtype=np.float64)
+        if not np.isfinite(block).all() or not (np.linalg.norm(block, axis=1) > 0).all():
+            raise ValueError("embeddings contain zero, NaN or infinite rows (e.g. masked pixels); drop those rows first")
         dots = block @ centers.T
         nearest = (dots - half_norm).argmax(axis=1)  # argmin of ||x - c||^2
         labels[start:start + len(block)] = nearest

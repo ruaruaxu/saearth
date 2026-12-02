@@ -21,7 +21,8 @@ from .prompts import LABEL_PROMPT, LABEL_SCHEMA, LABEL_SCHEMA_NAME, MAP_LEGEND, 
 MIN_CELL_LOCATIONS = 5
 
 
-def geographic_map(index, d: int, path: Path) -> None:
+def geographic_map(index, d: int, path: Path) -> bool:
+    """Draw the map given to the label model; False (no map, no label) when no 5-degree cell qualifies."""
     rows, values = index.dimension(d)
     sums = np.bincount(index.cell[rows], weights=values, minlength=len(index.cell_rows))
     eligible = (index.cell_rows > 0) & (index.cell_locations >= MIN_CELL_LOCATIONS)
@@ -31,7 +32,7 @@ def geographic_map(index, d: int, path: Path) -> None:
     grid[~(grid > 0)] = np.nan
     positive = grid[np.isfinite(grid)]
     if not len(positive):
-        raise ValueError("Geographic profile has no positive cells")
+        return False
     style = {"font.family": "sans-serif", "font.sans-serif": ["Lato", "Helvetica Neue", "Helvetica", "DejaVu Sans", "sans-serif"],
              "font.size": 8, "axes.spines.right": False, "axes.spines.top": False}
     with matplotlib.rc_context(style):
@@ -54,6 +55,7 @@ def geographic_map(index, d: int, path: Path) -> None:
         axis.text(0.0, -0.16, "5° cells; cells require at least 5 unique locations; blank cells have zero mean or insufficient support",
                   transform=axis.transAxes, ha="left", va="top", fontsize=7)
         figure.savefig(path, dpi=300, bbox_inches="tight")
+    return True
 
 
 def write_label(llm, interpretation: str, map_path: Path) -> str:

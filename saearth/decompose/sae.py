@@ -205,5 +205,7 @@ def encode(model: SparseAutoencoder, embeddings: np.ndarray, batch_size: int = 6
     out = []
     for start in range(0, len(embeddings), batch_size):
         batch = torch.from_numpy(np.array(embeddings[start:start + batch_size], dtype=np.float32))
+        if not torch.isfinite(batch).all():
+            raise ValueError("embeddings contain NaN or infinite values (e.g. masked pixels); drop those rows first")
         out.append(model.encode(batch.to(device)).cpu().numpy())
     return np.concatenate(out, axis=0)
