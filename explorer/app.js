@@ -42,7 +42,7 @@ function pct(fraction) {
   if (p >= 0.1) return `${p.toFixed(2)}%`;
   return `${p.toPrecision(2)}%`;
 }
-function dot(theme) { return `<i class="dot" style="background:${THEME_COLORS[theme]}"></i>`; }
+function dot(theme) { return `<i class="dot" style="background:${THEME_COLORS[theme]}" title="${esc(theme)}"></i>`; }
 function embedding(id) { return site.embeddings.find(e => e.id === id); }
 function other(id) { return site.embeddings.find(e => e.id !== id); }
 
@@ -70,6 +70,12 @@ let rawLinks = null;
 function loadRaw() {
   if (!rawLinks) rawLinks = getJSON('data/alphaearth_raw_dims.json');
   return rawLinks;
+}
+// Image-center coordinates of the example images, rounded to about 100 m.
+let coordinates = null;
+function loadCoordinates() {
+  if (!coordinates) coordinates = getJSON('data/example_coordinates.json');
+  return coordinates;
 }
 function band(d) { return `A${String(d).padStart(2, '0')}`; }
 function signed(w) { return `${w >= 0 ? '+' : '−'}${Math.abs(w).toFixed(2)}`; }
@@ -342,9 +348,11 @@ function renderConcept(emb, data, dim) {
 
     <h2>Strongest activations</h2>
     <div class="examples">${c.examples.map((x, i) => `
-      <figure><img src="${x.src}" alt="Example ${i + 1}, ${x.year}" width="128" height="128"><figcaption>${x.year}</figcaption></figure>`).join('')}</div>
+      <figure><a class="gmap" data-img="${x.src.split('/').pop().split('.')[0]}" target="_blank" rel="noopener" title="Open this location in Google Maps">
+        <img src="${x.src}" alt="Example ${i + 1}, ${x.year}" width="128" height="128"><figcaption>${x.year} <span class="maplink">Google Maps ↗</span></figcaption></a></figure>`).join('')}</div>
     <p class="note">Annual Sentinel-2 RGB composites, ${site.image_km} km across, of the ${n === 1 ? 'location-year' : `${n} location-years`}
-      where this dimension is most active, one per location.</p>
+      where this dimension is most active, one per location. Select an image to open its location in Google Maps
+      (satellite view with current imagery, which can differ from the year shown).</p>
 
     <h2>Where it activates</h2>
     <div class="map"><img src="${c.map.src}" alt="World map of where ${esc(c.label)} is active" loading="lazy"></div>
@@ -377,6 +385,12 @@ function renderConcept(emb, data, dim) {
     await navigator.clipboard.writeText(app.querySelector('pre.code code').textContent);
     copy.textContent = 'Copied';
     setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
+  });
+  loadCoordinates().then(coords => {
+    for (const a of app.querySelectorAll('a.gmap')) {
+      const [lat, lon] = coords[a.dataset.img];
+      a.href = `https://www.google.com/maps/@?api=1&map_action=map&center=${lat},${lon}&zoom=16&basemap=satellite`;
+    }
   });
   if (emb === RAW_EMB) loadRaw().then(raw => {
     const target = document.getElementById('raw-links');
@@ -432,7 +446,7 @@ function renderRaw(data, raw, focus) {
     <div><h1>Original AlphaEarth dimensions</h1>
       <p>Each of the 64 dimensions of the AlphaEarth embedding (bands A00–A63) mixes concepts from several themes; the SAE
       separates them. Open a dimension to see the concepts whose direction raises (blue) or lowers (red) it most, by
-      decoder weight, then open a concept to see its Matryoshka children.</p></div>
+      decoder weight.</p></div>
   </div>
   <div class="raw-tree">${raw.dims.map(d => {
     const all = [...d.top_concepts, ...d.bottom_concepts];
@@ -442,7 +456,7 @@ function renderRaw(data, raw, focus) {
     <details class="rdim" id="raw-${d.dimension}"${focus === d.dimension ? ' open' : ''}>
       <summary><strong class="band">${band(d.dimension)}</strong>
         <span class="strip">${d.top_concepts.slice(0, 4).map(x => thumb(data.byDim.get(x.dimension), 'tiny pos')).join('')}<span class="gap"></span>${d.bottom_concepts.slice(0, 4).map(x => thumb(data.byDim.get(x.dimension), 'tiny neg')).join('')}</span>
-        <span class="mix" title="${themes.map(esc).join(', ')}">${themes.map(dot).join('')} ${themes.length} themes</span></summary>
+        <span class="mix">${themes.map(dot).join('')} ${themes.length} themes</span></summary>
       <div class="two rdim-body">
         <section><h3>Concepts that raise ${band(d.dimension)}</h3>${d.top_concepts.map(x => node(x, max)).join('')}</section>
         <section><h3>Concepts that lower ${band(d.dimension)}</h3>${d.bottom_concepts.map(x => node(x, max)).join('')}</section>

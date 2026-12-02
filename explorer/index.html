@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SAEarth concept explorer</title>
 <meta name="description" content="Browse the interpreted concepts of sparse autoencoders trained on the AlphaEarth and TESSERA Earth embeddings.">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <header class="site-header">
@@ -21,6 +21,8 @@
 <footer class="site-footer">
   <p><strong>Imagery.</strong> <span id="imagery-credit">Contains modified Copernicus Sentinel data.</span>
     Example images are annual Sentinel-2 RGB composites. Basemap: Natural Earth.</p>
+  <p><strong>Locations.</strong> The <a href="https://doi.org/10.5281/zenodo.16585910">AlphaEarth Foundations Supplemental Training Coordinates</a>
+    (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), published by Google DeepMind.</p>
   <p><strong>Embeddings.</strong> The <a href="https://developers.google.com/earth-engine/datasets/catalog/GOOGLE_SATELLITE_EMBEDDING_V1_ANNUAL">AlphaEarth Foundations Satellite Embedding dataset</a>
     is produced by Google and Google DeepMind (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).
     We trained sparse autoencoders on these embeddings and on TESSERA embeddings and interpreted their dimensions.</p>
@@ -28,6 +30,6 @@
     (code MIT, models and interpretations CC BY 4.0 for AlphaEarth and CC BY-SA 4.0 for TESSERA).</p>
 </footer>
 <div class="tooltip" id="tooltip" hidden></div>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
