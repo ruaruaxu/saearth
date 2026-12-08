@@ -56,6 +56,9 @@ main { max-width: 1280px; margin: 0 auto; padding: 24px; min-height: 60vh; }
 .browse { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 32px; align-items: start; }
 .sidebar { display: flex; flex-direction: column; gap: 18px; }
 .intro p { margin: 6px 0 0; font-size: 14px; }
+.about { margin-top: 8px; font-size: 14px; }
+.about summary { cursor: pointer; font-weight: 700; font-size: 13px; }
+.about p { margin: 6px 0 0; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line); padding: 12px 0; }
 .stat strong { display: block; font-size: 20px; }
