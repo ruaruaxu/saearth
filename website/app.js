@@ -82,6 +82,25 @@ function signed(w) { return `${w >= 0 ? '+' : '−'}${Math.abs(w).toFixed(2)}`; 
 
 const SHARE_TIP = "Activation mass: the sum of the dimension's activations over all location-years as a share of the sum over all SAE dimensions";
 const F1_TIP = "Fidelity on 100 held-out locations. Given only the interpretation, an LLM annotator decides whether each image matches it. The ground truth is whether the dimension activates (top third of its nonzero activations) or is zero. An F1 of 1 means the interpretation separates the two groups perfectly; an annotator answering at random scores 0.5";
+// One faithful, verbatim example description per embedding for the browse intro.
+const INTRO_EXAMPLES = {
+  alphaearth: { dimension: 76, quote: 'dark, winding hedgerows, tree belts, and wooded drainage corridors' },
+  tessera: { dimension: 1659, quote: 'green, irregularly shaped fields divided by thin dark hedgerows and tree lines' },
+};
+
+function introDetails(emb, s) {
+  const x = INTRO_EXAMPLES[emb];
+  return `<details class="about">
+          <summary>How it works</summary>
+          <p>For example, the description of <a href="#${emb}/${x.dimension}">dimension ${x.dimension}</a> includes &ldquo;${esc(x.quote)}&rdquo;.
+          An LLM agent wrote these descriptions from Sentinel-2 images, and we confirmed that they faithfully describe the
+          SAE dimensions: on held-out locations, ${(s.faithful * 100).toFixed(1)}% of descriptions let an LLM annotator tell
+          where the dimension is active (test F1 &ge; 0.69).</p>
+          <p>Overall, our pipeline can be used to generate <em>interpretable</em>, sparse geospatial embeddings in which
+          each dimension has a natural-language description.</p>
+        </details>`;
+}
+
 const PARENT_TIP = "Matryoshka levels run from coarse (L1) to fine-grained (L4). A concept's parent is the concept of an earlier level that is most often active together with it. Grouping lists each parent with its children beneath it";
 const faithfulTip = () => `An interpretation is faithful when its test F1 is at least ${site.faithful_f1}, the F1 threshold above which most human evaluations say they agree with an interpretation`;
 
@@ -145,8 +164,9 @@ function renderBrowse(emb, data) {
     <aside class="sidebar">
       <div class="intro">
         <h1>${esc(e.name)} concepts</h1>
-        <p>Each concept is one dimension of a sparse autoencoder trained on the ${esc(e.name)} embedding. An LLM agent
-        described it from Sentinel-2 images, and the description was scored on held-out locations (test F1).</p>
+        <p>Each concept is one dimension of a sparse autoencoder (SAE) trained on the ${esc(e.name)} embedding, paired with
+        a natural-language description of the satellite imagery pattern the dimension captures.</p>
+        ${introDetails(emb, s)}
       </div>
       <div class="stats">
         <div class="stat"><strong>${number.format(s.n)}</strong><span>concepts</span></div>
