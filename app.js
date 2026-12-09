@@ -93,9 +93,9 @@ function introDetails(emb, s) {
   return `<details class="about">
           <summary>How it works</summary>
           <p>For example, the description of <a href="#${emb}/${x.dimension}">dimension ${x.dimension}</a> includes &ldquo;${esc(x.quote)}&rdquo;.
-          An LLM agent wrote these descriptions from Sentinel-2 images, and we confirmed that they faithfully describe the
-          SAE dimensions: on held-out locations, ${(s.faithful * 100).toFixed(1)}% of descriptions let an LLM annotator tell
-          where the dimension is active (test F1 &ge; 0.69).</p>
+          An LLM agent wrote these descriptions from Sentinel-2 images, and we confirmed that they are faithful: on held-out
+          locations, ${(s.faithful * 100).toFixed(1)}% of descriptions accurately predict from the imagery alone where the
+          dimension activates (test F1 &ge; 0.69).</p>
           <p>Overall, our pipeline can be used to generate <em>interpretable</em>, sparse geospatial embeddings in which
           each dimension has a natural-language description.</p>
         </details>`;
