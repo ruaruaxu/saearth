@@ -2,7 +2,7 @@
 
 [![Website](https://img.shields.io/badge/Website-Concept%20Explorer-blue)](https://saearth.wenruixu.com)
 [![Python package](https://img.shields.io/pypi/v/saearth?label=Python%20package)](https://pypi.org/project/saearth/)
-[![Paper](https://img.shields.io/badge/Paper-arXiv%20coming%20soon-lightgrey)](https://github.com/ruaruaxu/saearth#citation)
+[![Paper](https://img.shields.io/badge/arXiv-2612.27330-b31b1b)](https://arxiv.org/abs/2612.27330)
 
 SAEarth makes Earth embeddings interpretable. It trains a sparse autoencoder on an embedding
 such as AlphaEarth or TESSERA, so that each location activates only a few dimensions, and
@@ -13,7 +13,7 @@ embeddings.
 
 Preprint: SAEarth: Interpreting Earth Embeddings with Sparse Representations and LLM Agents.
 [Wenrui Xu](https://wenruixu.com), [Gabriel Agostini](https://gsagostini.github.io), [Joshua Blumenstock](https://www.jblumenstock.com),
-[Lu Liang](https://ced.berkeley.edu/people/lu-liang) and [Emma Pierson](https://people.eecs.berkeley.edu/~emmapierson/). arXiv link coming soon.<br>
+[Lu Liang](https://ced.berkeley.edu/people/lu-liang) and [Emma Pierson](https://people.eecs.berkeley.edu/~emmapierson/). [arXiv:2612.27330](https://arxiv.org/abs/2612.27330).<br>
 Website: [https://saearth.wenruixu.com](https://saearth.wenruixu.com), to browse every
 interpreted dimension with example images and maps.
 
@@ -230,9 +230,14 @@ cluster per location, which is simpler when a single label per location is enoug
 
 ```bibtex
 @article{xu2026saearth,
-  title  = {SAEarth: Interpreting Earth Embeddings with Sparse Representations and LLM Agents},
-  author = {Xu, Wenrui and Agostini, Gabriel and Blumenstock, Joshua and Liang, Lu and Pierson, Emma},
-  year   = {2026}
+  title         = {SAEarth: Interpreting Earth Embeddings with Sparse Representations and LLM Agents},
+  author        = {Xu, Wenrui and Agostini, Gabriel and Blumenstock, Joshua and Liang, Lu and Pierson, Emma},
+  journal       = {arXiv preprint arXiv:2612.27330},
+  year          = {2026},
+  eprint        = {2612.27330},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CV},
+  doi           = {10.48550/arXiv.2612.27330}
 }
 ```
 
