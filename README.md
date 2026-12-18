@@ -37,6 +37,9 @@ interpreted dimension with example images and maps.
 | k-means (2,048 clusters) | `saearth/models/alphaearth/kmeans.npz` | `saearth/models/tessera/kmeans.npz` |
 | Interpretations | `saearth/interpretations/alphaearth_sae.csv` (1,790 dimensions) | `saearth/interpretations/tessera_sae.csv` (1,719 dimensions) |
 
+The models and interpretation tables are also on Hugging Face:
+[models](https://huggingface.co/ruaruaxu/saearth) and [interpretations](https://huggingface.co/datasets/ruaruaxu/saearth).
+
 Each SAE interpretation table (`alphaearth_sae.csv`, `tessera_sae.csv`) has one row per
 interpreted dimension with these columns:
 
